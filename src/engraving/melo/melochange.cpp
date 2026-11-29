@@ -177,6 +177,24 @@ StaffType::MeloHeaderGeometry changeTerrainGeometry(const StaffType* staffType, 
         const auto layout = pitchLabelLayout(text, labelFont, font);
         geometry.changeLabelBand = std::max(geometry.changeLabelBand, layout.bounds.width() + 0.25 * spatium);
     };
+    if (!model.dotStacks.empty()) {
+        std::vector<LabeledDotStack> fullRows;
+        if (scaleDotLabels(staffType->meloStateJson(), noteLabelPack(staffType->score()), fullRows,
+                           staffType->meloFrameBottomCents() - 100.0, staffType->meloFrameTopCents() + 100.0)) {
+            for (const auto& row : fullRows) {
+                String text;
+                bool hasTonic = false;
+                for (const auto& member : row.members) {
+                    if (!text.isEmpty()) {
+                        text += u" ";
+                    }
+                    text += member.label;
+                    hasTonic = hasTonic || (haveTonic && member.nGen == tonic.nGen);
+                }
+                measureLabel(text, hasTonic);
+            }
+        }
+    }
     for (const ChangeStack& stack : model.dotStacks) {
         String text;
         bool hasTonic = false;

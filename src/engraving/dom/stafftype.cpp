@@ -833,10 +833,10 @@ MeloScaleDotLabelMode StaffType::meloResolvedScaleDotLabelMode() const
 
 static double meloWidestRightHeaderText(const String& stateJson, const String& packId, bool splitNames,
                                         const std::vector<String>& rowPitchNames, const Font& labelFont,
-                                        const IEngravingFontPtr& engravingFont)
+                                        const IEngravingFontPtr& engravingFont, double lowerCents, double upperCents)
 {
     std::vector<melo::LabeledDotStack> stacks;
-    if (!melo::scaleDotLabels(stateJson, packId, stacks)) {
+    if (!melo::scaleDotLabels(stateJson, packId, stacks, lowerCents, upperCents)) {
         return 0.0;
     }
     melo::TonicPitchLabel key;
@@ -910,7 +910,10 @@ StaffType::MeloHeaderGeometry StaffType::meloHeaderGeometry(double spatium, doub
     const double gap = 0.25 * spatium;
     const String packId = melo::noteLabelPack(m_score);
     std::vector<melo::LabeledDotStack> stacks;
-    const bool haveLabels = melo::scaleDotLabels(m_meloStateJson, packId, stacks);
+    // Match every displayed occurrence, including ink admitted at cropped edges.
+    const double labelLower = (view ? view->bottomCents() : meloFrameBottomCents()) - 100.0;
+    const double labelUpper = (view ? view->topCents() : meloFrameTopCents()) + 100.0;
+    const bool haveLabels = melo::scaleDotLabels(m_meloStateJson, packId, stacks, labelLower, labelUpper);
     // Only Do's tonic pitch label nests inside the crescent; other tonic
     // labels reserve space to the left of their scale dot.
     melo::TonicPitchLabel key;
@@ -984,7 +987,8 @@ StaffType::MeloHeaderGeometry StaffType::meloHeaderGeometry(double spatium, doub
         // asked for by every system head's layout, margin and drawing.
         String roomKey = m_meloStateJson + u"|" + String::number(int(m_meloScaleDotLabelMode)) + u"|"
                          + String::number(spatium, 9) + u"|" + String::number(defaultSpatium, 9) + u"|"
-                         + (engravingFont ? String::fromStdString(engravingFont->name()) : String()) + u"|" + packId;
+                         + (engravingFont ? String::fromStdString(engravingFont->name()) : String()) + u"|" + packId + u"|"
+                         + String::number(labelLower, 17) + u"|" + String::number(labelUpper, 17);
         if (view) {
             for (const MeloFrameBand& band : view->bands) {
                 if (!band.tonicLabel.isEmpty()) {
@@ -995,7 +999,7 @@ StaffType::MeloHeaderGeometry StaffType::meloHeaderGeometry(double spatium, doub
         }
         if (roomKey != m_meloRightLabelRoomKey) {
             double widest = meloWidestRightHeaderText(m_meloStateJson, packId, mode == MeloScaleDotLabelMode::Split,
-                                                      rowPitchNames, labelFont, engravingFont);
+                                                      rowPitchNames, labelFont, engravingFont, labelLower, labelUpper);
             double rangeMin = 0.0;
             double rangeMax = 0.0;
             double legibleMin = 0.0;
@@ -1011,7 +1015,8 @@ StaffType::MeloHeaderGeometry StaffType::meloHeaderGeometry(double spatium, doub
                                             || (m_meloScaleDotLabelMode == MeloScaleDotLabelMode::Auto
                                                 && !(generatorCents > legibleMin && generatorCents < legibleMax));
                     widest = std::max(widest,
-                                      meloWidestRightHeaderText(retuned, packId, splitNames, rowPitchNames, labelFont, engravingFont));
+                                      meloWidestRightHeaderText(retuned, packId, splitNames, rowPitchNames, labelFont, engravingFont,
+                                                                labelLower, labelUpper));
                 }
             }
             m_meloRightLabelRoomKey = roomKey;

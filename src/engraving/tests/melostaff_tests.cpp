@@ -1147,7 +1147,7 @@ TEST(MeloStaffTests, edgeCollisionStacksAlwaysStraddleTheReSplit)
         ASSERT_TRUE(controller.preview(g));
         const StaffType* st = score->staff(0)->staffType(Fraction(0, 1));
         std::vector<melo::LabeledDotStack> stacks;
-        ASSERT_TRUE(melo::scaleDotLabels(st->meloStateJson(), u"melo-canonical-solfa", stacks));
+        ASSERT_TRUE(melo::scaleDotLabels(st->meloStateJson(), u"melo-canonical-solfa", stacks, 0.0, 1200.0));
         ASSERT_FALSE(stacks.empty());
         for (const melo::LabeledDotStack& stack : stacks) {
             if (stack.members.size() < 2) {
@@ -1233,7 +1233,7 @@ TEST(MeloStaffTests, labelsEnabledControllerSweepHasNoStaleLabels)
                 }
                 // Labels re-derive from the CURRENT state every tick.
                 std::vector<melo::LabeledDotStack> stacks;
-                ASSERT_TRUE(melo::scaleDotLabels(st->meloStateJson(), u"melo-canonical-solfa", stacks));
+                ASSERT_TRUE(melo::scaleDotLabels(st->meloStateJson(), u"melo-canonical-solfa", stacks, 0.0, 1200.0));
                 ASSERT_FALSE(stacks.empty());
                 for (const melo::LabeledDotStack& stack : stacks) {
                     for (const melo::LabeledDotMember& member : stack.members) {
@@ -1266,7 +1266,7 @@ TEST(MeloStaffTests, labelsEnabledControllerSweepHasNoStaleLabels)
                 ASSERT_TRUE(controller.beginPreview());
                 ASSERT_TRUE(controller.preview(g));
                 std::vector<melo::LabeledDotStack> stacks;
-                ASSERT_TRUE(melo::scaleDotLabels(st->meloStateJson(), u"melo-canonical-solfa", stacks));
+                ASSERT_TRUE(melo::scaleDotLabels(st->meloStateJson(), u"melo-canonical-solfa", stacks, 0.0, 1200.0));
                 sem << "{\"mode\":\"" << modeNames[m] << "\",\"g\":"
                     << muse::String::number(g, 6).toStdString() << ",\"stacks\":[";
                 bool firstStack = true;
@@ -1525,7 +1525,7 @@ TEST(MeloStaffTests, wideMelodyControllerSweepKeepsFrameValidAndFast)
             }
             ASSERT_EQ(ledgerLineCountOnStaff0(score), 0u) << piece.toStdString() << " g=" << g;
             std::vector<melo::LabeledDotStack> stacks;
-            ASSERT_TRUE(melo::scaleDotLabels(st->meloStateJson(), u"melo-canonical-solfa", stacks));
+            ASSERT_TRUE(melo::scaleDotLabels(st->meloStateJson(), u"melo-canonical-solfa", stacks, 0.0, 1200.0));
             ASSERT_FALSE(stacks.empty());
             for (System* sys : score->systems()) {
                 Measure* m = sys->firstMeasure();
@@ -1958,7 +1958,7 @@ TEST(MeloStaffTests, scaleDotRightLabelRoomOffLeavesTheSystemHeadUnchanged)
         double widestRight = 0.0;
         if (st->meloResolvedScaleDotLabelMode() == MeloScaleDotLabelMode::Split) {
             std::vector<melo::LabeledDotStack> stacks;
-            ASSERT_TRUE(melo::scaleDotLabels(st->meloStateJson(), u"melo-canonical-solfa", stacks));
+            ASSERT_TRUE(melo::scaleDotLabels(st->meloStateJson(), u"melo-canonical-solfa", stacks, 0.0, 1200.0));
             for (const melo::LabeledDotStack& stack : stacks) {
                 for (const melo::LabeledDotMember& member : stack.members) {
                     if (member.nGen > 0) {
@@ -2191,22 +2191,25 @@ TEST(MeloStaffTests, scaleDotLabelsAreWrittenInTheScoresNoteNameSet)
     };
 
     const Names canonical = names(u"melo-canonical-solfa");
-    for (const char16_t* name : { u"Do", u"Re", u"Mi", u"Fa", u"So" }) {
+    for (const char16_t* name : { u"Do₀", u"Re₀", u"Mi₀", u"Fa₀", u"So₀" }) {
         EXPECT_TRUE(has(canonical.left, name)) << muse::String(name).toStdString();
     }
     EXPECT_TRUE(pitchNameOnTheRight(canonical));
+    // This cropped fixture ends at So0; it must not invent the next octave.
+    EXPECT_FALSE(has(canonical.left, u"Do₁"));
+    EXPECT_FALSE(has(canonical.left, u"Do"));
 
     const Names slendro = names(u"slendro");
-    for (const char16_t* name : { u"Ji", u"Ro", u"Lu", u"Fa", u"Ma" }) {
+    for (const char16_t* name : { u"Ji₀", u"Ro₀", u"Lu₀", u"Fa₀", u"Ma₀" }) {
         EXPECT_TRUE(has(slendro.left, name)) << muse::String(name).toStdString();
     }
-    for (const char16_t* name : { u"Do", u"Re", u"Mi", u"So" }) {
+    for (const char16_t* name : { u"Do₀", u"Re₀", u"Mi₀", u"So₀" }) {
         EXPECT_FALSE(has(slendro.left, name)) << muse::String(name).toStdString();
     }
     EXPECT_TRUE(pitchNameOnTheRight(slendro)) << "the Do tonic's pitch name stays inside the crescent";
 
     const Names jale = names(u"jale-german");
-    for (const char16_t* name : { u"ja", u"le", u"mi", u"ni", u"ro" }) {
+    for (const char16_t* name : { u"ja₀", u"le₀", u"mi₀", u"ni₀", u"ro₀" }) {
         EXPECT_TRUE(has(jale.left, name)) << muse::String(name).toStdString();
     }
 
@@ -2218,6 +2221,71 @@ TEST(MeloStaffTests, scaleDotLabelsAreWrittenInTheScoresNoteNameSet)
     ASSERT_TRUE(reread);
     EXPECT_EQ(reread->style().styleSt(Sid::meloNoteLabelPack), u"slendro");
     delete reread;
+    delete score;
+}
+
+// Read the actual native paint on positive/negative registers, repeated
+// systems and coincident 5-edo rows. Every visible Kernel occurrence is
+// named once, and hidden labels remain hidden.
+TEST(MeloStaffTests, fullScaleDotNamesFollowVisibleOccurrences)
+{
+    Score* score = ScoreRW::readScore(u"melostaff_data/m9-satb-hymn.mscx");
+    ASSERT_TRUE(score);
+    bool sawNegative = false, sawPositive = false, sawCoincident = false;
+    for (double generator : { G12, G5 }) {
+        melo::TuningController controller(score, 0);
+        ASSERT_TRUE(controller.beginPreview());
+        ASSERT_TRUE(controller.preview(generator));
+        for (MeloScaleDotLabelMode mode : { MeloScaleDotLabelMode::Left, MeloScaleDotLabelMode::Split,
+                                            MeloScaleDotLabelMode::Auto, MeloScaleDotLabelMode::None }) {
+            for (staff_idx_t i = 0; i < score->nstaves(); ++i) {
+                score->staff(i)->staffType(Fraction(0, 1))->setMeloScaleDotLabelMode(mode);
+            }
+            score->doLayout();
+            for (Measure* measure = score->firstMeasure(); measure; measure = measure->nextMeasure()) {
+                if (measure != measure->system()->firstMeasure()) {
+                    continue;
+                }
+                for (staff_idx_t i = 0; i < score->nstaves(); ++i) {
+                    const StaffType* st = score->staff(i)->staffType(measure->tick());
+                    const auto& view = st->meloFrameView(score, i, measure->system());
+                    const HeadPaint paint = paintHead(score, measure->staffLines(i));
+                    std::vector<melo::LabeledDotStack> rows;
+                    ASSERT_TRUE(melo::scaleDotLabels(st->meloStateJson(), u"melo-canonical-solfa", rows,
+                                                     view.bottomCents(), view.topCents()));
+                    for (const auto& row : rows) {
+                        bool visible = false;
+                        for (const auto& band : view.bands) {
+                            for (const auto& segment : band.segments) {
+                                visible = visible || (row.cents >= segment.lowerCents - EPS
+                                                      && row.cents <= segment.upperCents + EPS);
+                            }
+                        }
+                        if (!visible) {
+                            continue;
+                        }
+                        sawCoincident = sawCoincident || row.members.size() > 1;
+                        for (const auto& member : row.members) {
+                            int occurrences = 0;
+                            for (const auto& text : paint.texts) {
+                                if (text.text.contains(member.label)) {
+                                    ++occurrences;
+                                }
+                            }
+                            EXPECT_EQ(occurrences, mode == MeloScaleDotLabelMode::None ? 0 : 1)
+                                << member.label.toStdString() << " staff " << i << " generator " << generator;
+                            sawNegative = sawNegative || member.label.contains(u"₋₁");
+                            sawPositive = sawPositive || (member.label.endsWith(u"₁") && !member.label.endsWith(u"₋₁"));
+                        }
+                    }
+                }
+            }
+        }
+        controller.cancel();
+    }
+    EXPECT_TRUE(sawNegative);
+    EXPECT_TRUE(sawPositive);
+    EXPECT_TRUE(sawCoincident);
     delete score;
 }
 
@@ -2249,11 +2317,11 @@ TEST(MeloStaffTests, noteNameSetsAreTheKernelsPacks)
     ASSERT_TRUE(score);
     const StaffType* st = score->staff(0)->staffType(Fraction(0, 1));
     std::vector<melo::LabeledDotStack> stacks;
-    ASSERT_TRUE(melo::scaleDotLabels(st->meloStateJson(), u"slendro", stacks));
+    ASSERT_TRUE(melo::scaleDotLabels(st->meloStateJson(), u"slendro", stacks, 0.0, 1200.0));
     ASSERT_FALSE(stacks.empty());
     EXPECT_EQ(stacks.front().members.front().name, u"Do");
-    EXPECT_EQ(stacks.front().members.front().label, u"Ji");
-    EXPECT_FALSE(melo::scaleDotLabels(st->meloStateJson(), u"no-such-pack", stacks));
+    EXPECT_EQ(stacks.front().members.front().label, u"Ji₀");
+    EXPECT_FALSE(melo::scaleDotLabels(st->meloStateJson(), u"no-such-pack", stacks, 0.0, 1200.0));
     melo::StateChangeOptions options;
     ASSERT_TRUE(melo::stateChangeOptions(st->meloStateJson(), u"slendro", options));
     ASSERT_FALSE(options.tonics.empty());

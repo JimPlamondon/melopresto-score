@@ -2876,6 +2876,32 @@ void TDraw::drawMeloChangeTerrain(const StaffLines* item, Painter* painter, cons
                 painter->drawLine(LineF(strokeX, top, strokeX, bottom));
             }
 
+            // The incoming collection's actual notes, projected into the
+            // displayed frame. Never attach a repeated class-only name.
+            double incomingZero = 0.0, displayedZero = 0.0;
+            std::vector<melo::LabeledDotStack> occurrenceLabels;
+            if (scaleKind) {
+                if (!melo::noteCentsAboveExtentLower(changeSt->meloStateJson(), 0, 0, incomingZero)
+                    || !melo::noteCentsAboveExtentLower(displayedSt->meloStateJson(), 0, 0, displayedZero)
+                    || !melo::scaleDotLabels(changeSt->meloStateJson(), melo::noteLabelPack(item->score()), occurrenceLabels,
+                                             view.bottomCents() - (displayedZero - incomingZero) - 100.0,
+                                             view.topCents() - (displayedZero - incomingZero) + 100.0)) {
+                    return;
+                }
+            }
+            auto occurrenceName = [&](int nGen, double displayedCents) -> String {
+                for (const auto& row : occurrenceLabels) {
+                    if (std::abs(row.cents + displayedZero - incomingZero - displayedCents) < eps) {
+                        for (const auto& member : row.members) {
+                            if (member.nGen == nGen) {
+                                return member.label;
+                            }
+                        }
+                    }
+                }
+                return {};
+            };
+
             // Dots (Kernel notehead classes); ALL labels LEFT of the dots
             // (owner ruling 2026-08-16: the change stack must look like
             // the header stack — same interval pattern, same collisions).
@@ -2917,7 +2943,7 @@ void TDraw::drawMeloChangeTerrain(const StaffLines* item, Painter* painter, cons
                         if (!side.isEmpty()) {
                             side += u" ";
                         }
-                        side += member.label;
+                        side += scaleKind ? occurrenceName(member.nGen, stackCents) : member.label;
                     }
                     const double cy = yOf(stackCents);
                     // The new tonic's row carries "[PitchN]:" first.
@@ -3298,7 +3324,8 @@ void TDraw::draw(const StaffLines* item, Painter* painter, const PaintOptions& o
                 melo::TonicPitchLabel keyLabel;
                 const bool haveKeyLabel = haveTonic && melo::tonicPitchLabel(meloSt->meloStateJson(), keyLabel);
                 if ((labelMode != MeloScaleDotLabelMode::None || haveKeyLabel)
-                    && melo::scaleDotLabels(meloSt->meloStateJson(), melo::noteLabelPack(item->score()), labelStacks)) {
+                    && melo::scaleDotLabels(meloSt->meloStateJson(), melo::noteLabelPack(item->score()), labelStacks,
+                                            view.bottomCents() - 100.0, view.topCents() + 100.0)) {
                     const bool tonicIsDo = std::any_of(labelStacks.begin(), labelStacks.end(), [&](const auto& stack) {
                         return std::any_of(stack.members.begin(), stack.members.end(), [&](const auto& member) {
                             return member.nGen == keyLabel.nGen && member.name == u"Do";
@@ -3321,95 +3348,88 @@ void TDraw::draw(const StaffLines* item, Painter* painter, const PaintOptions& o
                                                       + origins.tonicCentsAboveExtentLower;
                         const muse::String keyText = band.tonicLabel.isEmpty() ? keyLabel.label : band.tonicLabel;
                         for (const StaffType::MeloSegment& segment : band.segments) {
-                            double basePeriod = origins.doCentsAboveExtentLower
-                                                + std::floor((segment.lowerCents - origins.doCentsAboveExtentLower)
-                                                             / periodCents) * periodCents;
-                            for (double period = basePeriod; period <= segment.upperCents + epsilon;
-                                 period += periodCents) {
-                                for (const melo::LabeledDotStack& stack : labelStacks) {
-                                    double cents = period + stack.cents;
-                                    std::vector<int> generators;
-                                    generators.reserve(stack.members.size());
+                            for (const melo::LabeledDotStack& stack : labelStacks) {
+                                double cents = stack.cents;
+                                std::vector<int> generators;
+                                generators.reserve(stack.members.size());
+                                for (const melo::LabeledDotMember& member : stack.members) {
+                                    generators.push_back(member.nGen);
+                                }
+                                if (!dotStackIntersectsSegment(cents, generators, segment)) {
+                                    continue;
+                                }
+                                if (std::any_of(drawnLabelStacks.begin(), drawnLabelStacks.end(), [&](double c) {
+                                    return std::abs(c - cents) < epsilon;
+                                })) {
+                                    continue;
+                                }
+                                drawnLabelStacks.push_back(cents);
+                                muse::String leftText;
+                                muse::String rightText;
+                                if (labelMode != MeloScaleDotLabelMode::None) {
                                     for (const melo::LabeledDotMember& member : stack.members) {
-                                        generators.push_back(member.nGen);
-                                    }
-                                    if (!dotStackIntersectsSegment(cents, generators, segment)) {
-                                        continue;
-                                    }
-                                    if (std::any_of(drawnLabelStacks.begin(), drawnLabelStacks.end(), [&](double c) {
-                                        return std::abs(c - cents) < epsilon;
-                                    })) {
-                                        continue;
-                                    }
-                                    drawnLabelStacks.push_back(cents);
-                                    muse::String leftText;
-                                    muse::String rightText;
-                                    if (labelMode != MeloScaleDotLabelMode::None) {
-                                        for (const melo::LabeledDotMember& member : stack.members) {
-                                            const bool leftSide = (labelMode == MeloScaleDotLabelMode::Left)
-                                                                  || member.nGen <= 0;
-                                            muse::String& side = leftSide ? leftText : rightText;
-                                            if (!side.isEmpty()) {
-                                                side += u" ";
-                                            }
-                                            side += member.label;
+                                        const bool leftSide = (labelMode == MeloScaleDotLabelMode::Left)
+                                                              || member.nGen <= 0;
+                                        muse::String& side = leftSide ? leftText : rightText;
+                                        if (!side.isEmpty()) {
+                                            side += u" ";
                                         }
+                                        side += member.label;
                                     }
-                                    const bool pitchRow = haveKeyLabel && std::abs(stack.cents - tonicCents) < epsilon
-                                                          && std::abs(cents - lowestTonicRow) < epsilon;
-                                    if (pitchRow) {
-                                        // Do's pitch label fits inside the crescent. Other
-                                        // tonics keep their pitch label left of the dot.
-                                        muse::String& side = tonicIsDo ? rightText : leftText;
-                                        side = side.isEmpty() ? keyText + u":" : keyText + u": " + side;
+                                }
+                                const bool pitchRow = haveKeyLabel && std::abs(cents - lowestTonicRow) < epsilon;
+                                if (pitchRow) {
+                                    // Do's pitch label fits inside the crescent. Other
+                                    // tonics keep their pitch label left of the dot.
+                                    muse::String& side = tonicIsDo ? rightText : leftText;
+                                    side = side.isEmpty() ? keyText + u":" : keyText + u": " + side;
+                                }
+                                // Painter::drawText rescales the CURRENT
+                                // painter font by 1200/deviceDpi in place
+                                // (applyFontSizeScaling), so the font must
+                                // be re-set immediately before EVERY
+                                // drawText or the second draw on screen
+                                // comes out ~12x too large (owner finding
+                                // 2026-08-15: giant "Ti"/"Mi" at 720c).
+                                const double centroidY = yOf(cents);
+                                if (!leftText.isEmpty()) {
+                                    const melo::PitchLabelLayout textLayout
+                                        = melo::pitchLabelLayout(leftText, labelFont, item->score()->engravingFont());
+                                    const double baseline
+                                        = centroidY - (textLayout.bounds.top() + textLayout.bounds.bottom()) / 2.0;
+                                    painter->setPen(Pen(item->curColor(opt)));
+                                    melo::drawPitchLabel(painter,
+                                                         PointF(dotColLeft - gap - textLayout.bounds.right(), baseline),
+                                                         labelFont, item->score()->engravingFont(), textLayout);
+                                    if (pitchRow && !tonicIsDo && !opt.isPrinting) {
+                                        const auto prefix = melo::pitchLabelLayout(keyText, labelFont, item->score()->engravingFont());
+                                        item->recordMeloHeaderPitchTarget({ prefix.bounds.translated(PointF(dotColLeft - gap
+                                                                                                            - textLayout.bounds.right(),
+                                                                                                            baseline)),
+                                                                            band.labelPeriodIndex, meloSt->meloStateJson(), keyText });
                                     }
-                                    // Painter::drawText rescales the CURRENT
-                                    // painter font by 1200/deviceDpi in place
-                                    // (applyFontSizeScaling), so the font must
-                                    // be re-set immediately before EVERY
-                                    // drawText or the second draw on screen
-                                    // comes out ~12x too large (owner finding
-                                    // 2026-08-15: giant "Ti"/"Mi" at 720c).
-                                    const double centroidY = yOf(cents);
-                                    if (!leftText.isEmpty()) {
-                                        const melo::PitchLabelLayout textLayout
-                                            = melo::pitchLabelLayout(leftText, labelFont, item->score()->engravingFont());
-                                        const double baseline
-                                            = centroidY - (textLayout.bounds.top() + textLayout.bounds.bottom()) / 2.0;
-                                        painter->setPen(Pen(item->curColor(opt)));
-                                        melo::drawPitchLabel(painter,
-                                                             PointF(dotColLeft - gap - textLayout.bounds.right(), baseline),
-                                                             labelFont, item->score()->engravingFont(), textLayout);
-                                        if (pitchRow && !tonicIsDo && !opt.isPrinting) {
-                                            const auto prefix = melo::pitchLabelLayout(keyText, labelFont, item->score()->engravingFont());
-                                            item->recordMeloHeaderPitchTarget({ prefix.bounds.translated(PointF(dotColLeft - gap
-                                                                                                                - textLayout.bounds.right(),
-                                                                                                                baseline)),
-                                                                                band.labelPeriodIndex, meloSt->meloStateJson(), keyText });
-                                        }
-                                    }
-                                    if (!rightText.isEmpty()) {
-                                        const melo::PitchLabelLayout textLayout
-                                            = melo::pitchLabelLayout(rightText, labelFont, item->score()->engravingFont());
-                                        const double baseline
-                                            = centroidY - (textLayout.bounds.top() + textLayout.bounds.bottom()) / 2.0;
-                                        const double x = dotColRight + gap;
-                                        RectF backing = textLayout.bounds.translated(PointF(x, baseline));
-                                        backing.adjust(-inset, -inset, inset, inset);
-                                        painter->setNoPen();
-                                        painter->setBrush(Brush(opt.invertColors && !opt.isPrinting ? Color(0, 0, 0, 191) : Color(255, 255,
-                                                                                                                                  255,
-                                                                                                                                  191)));
-                                        painter->drawRect(backing);
-                                        painter->setBrush(BrushStyle::NoBrush);
-                                        painter->setPen(Pen(item->curColor(opt)));
-                                        melo::drawPitchLabel(painter, PointF(x, baseline), labelFont,
-                                                             item->score()->engravingFont(), textLayout);
-                                        if (pitchRow && tonicIsDo && !opt.isPrinting) {
-                                            const auto prefix = melo::pitchLabelLayout(keyText, labelFont, item->score()->engravingFont());
-                                            item->recordMeloHeaderPitchTarget({ prefix.bounds.translated(PointF(x, baseline)),
-                                                                                band.labelPeriodIndex, meloSt->meloStateJson(), keyText });
-                                        }
+                                }
+                                if (!rightText.isEmpty()) {
+                                    const melo::PitchLabelLayout textLayout
+                                        = melo::pitchLabelLayout(rightText, labelFont, item->score()->engravingFont());
+                                    const double baseline
+                                        = centroidY - (textLayout.bounds.top() + textLayout.bounds.bottom()) / 2.0;
+                                    const double x = dotColRight + gap;
+                                    RectF backing = textLayout.bounds.translated(PointF(x, baseline));
+                                    backing.adjust(-inset, -inset, inset, inset);
+                                    painter->setNoPen();
+                                    painter->setBrush(Brush(opt.invertColors && !opt.isPrinting ? Color(0, 0, 0, 191) : Color(255, 255,
+                                                                                                                              255,
+                                                                                                                              191)));
+                                    painter->drawRect(backing);
+                                    painter->setBrush(BrushStyle::NoBrush);
+                                    painter->setPen(Pen(item->curColor(opt)));
+                                    melo::drawPitchLabel(painter, PointF(x, baseline), labelFont,
+                                                         item->score()->engravingFont(), textLayout);
+                                    if (pitchRow && tonicIsDo && !opt.isPrinting) {
+                                        const auto prefix = melo::pitchLabelLayout(keyText, labelFont, item->score()->engravingFont());
+                                        item->recordMeloHeaderPitchTarget({ prefix.bounds.translated(PointF(x, baseline)),
+                                                                            band.labelPeriodIndex, meloSt->meloStateJson(), keyText });
                                     }
                                 }
                             }

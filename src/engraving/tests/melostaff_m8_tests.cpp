@@ -918,16 +918,19 @@ TEST_F(Engraving_MeloStaffM8BandElisionTests, m8DoRowsCarryRedLinesCrescentHorns
     // Kernel's to know) sits at 0 cents in both the labelled and the plain
     // dot-stack views.
     auto doGlyph = [&](Score* score, const StaffType* jst, SymId& sym, double& centroidDy) {
+        melo::PeriodicOrigins origins;
+        ASSERT_TRUE(melo::periodicOrigins(jst->meloStateJson(), origins));
+        const double doCents = origins.doCentsAboveExtentLower;
         std::vector<melo::LabeledDotStack> labelStacks;
-        ASSERT_TRUE(melo::scaleDotLabels(jst->meloStateJson(), u"melo-canonical-solfa", labelStacks));
+        ASSERT_TRUE(melo::scaleDotLabels(jst->meloStateJson(), u"melo-canonical-solfa", labelStacks, doCents, doCents));
         int doMembers = 0;
         int doNGen = 0;
         for (const melo::LabeledDotStack& s : labelStacks) {
             for (const melo::LabeledDotMember& member : s.members) {
-                if (member.label == u"Do") {
+                if (member.name == u"Do" && std::abs(s.cents - doCents) < 1e-9) {
                     ++doMembers;
                     doNGen = member.nGen;
-                    EXPECT_NEAR(s.cents, 0.0, 1e-9) << "the Do dot is not at 0 cents";
+                    EXPECT_NEAR(s.cents, doCents, 1e-9) << "the Do label is not at the Kernel's Do origin";
                 }
             }
         }
