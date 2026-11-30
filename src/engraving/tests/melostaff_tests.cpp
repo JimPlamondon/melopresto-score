@@ -1836,7 +1836,7 @@ TEST(MeloStaffTests, changeIndicatorIsReservedMidSystemOrCourtesyAtSystemEnd)
     ASSERT_EQ(model.arrows.size(), 1u);
     EXPECT_FALSE(model.arrows[0].up) << "Do->La: fewest degrees is down";
     const double sp = score->style().spatium();
-    const double want = st->meloHeaderGeometry(sp, score->style().defaultSpatium()).changeTerrainWidth;
+    const double want = melo::changeTerrainGeometry(st, sp, score->style().defaultSpatium(), model).changeTerrainWidth;
     EXPECT_GT(want, 0.0);
     EXPECT_NEAR(melo::changeTerrainWidth(m2), want, 1e-9) << "reservation = the ONE shared calculation";
     // The first note of measure 2 sits at least the terrain width after the measure start.

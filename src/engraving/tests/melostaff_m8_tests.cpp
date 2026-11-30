@@ -1488,16 +1488,23 @@ TEST_F(Engraving_MeloStaffM8BandElisionTests, changeIndicatorAnchorsOnTheDoLineT
     p.endDraw();
     bool sawA4La = false;
     bool sawA3La = false;
+    bool sawLa = false;
+    double pitchY = 0.0, nameY = 0.0;
     std::function<void(const DrawData::Item&)> walk = [&](const DrawData::Item& item) {
         for (const DrawData::Data& d : item.datas) {
             for (const DrawText& t : d.texts) {
-                if (t.text.contains(u"A4 La")) {
+                if (t.text == u"A4") {
                     sawA4La = true;
+                    pitchY = t.rect.top();
                     EXPECT_GE(t.rect.top(), topY - lines->spatium()) << "label above the staff";
                     EXPECT_LE(t.rect.top(), bottomY + lines->spatium()) << "label below the staff";
                 }
-                if (t.text.contains(u"A3 La")) {
+                if (t.text == u"A3") {
                     sawA3La = true;
+                }
+                if (t.text == u"La") {
+                    sawLa = true;
+                    nameY = t.rect.top();
                 }
             }
         }
@@ -1508,6 +1515,8 @@ TEST_F(Engraving_MeloStaffM8BandElisionTests, changeIndicatorAnchorsOnTheDoLineT
     walk(prv->drawData()->item);
     EXPECT_TRUE(sawA4La) << "the new tonic La is labelled in the register that keeps the indicator on the staff";
     EXPECT_FALSE(sawA3La) << "the indicator no longer hangs below the staff";
+    EXPECT_TRUE(sawLa);
+    EXPECT_NEAR(pitchY, nameY, 1e-6) << "pitch and tonic name stay on their common row";
     delete score;
 }
 
