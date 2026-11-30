@@ -914,6 +914,16 @@ StaffType::MeloHeaderGeometry StaffType::meloHeaderGeometry(double spatium, doub
     const double labelLower = (view ? view->bottomCents() : meloFrameBottomCents()) - 100.0;
     const double labelUpper = (view ? view->topCents() : meloFrameTopCents()) + 100.0;
     const bool haveLabels = melo::scaleDotLabels(m_meloStateJson, packId, stacks, labelLower, labelUpper);
+    // Hidden octaves between frame bands are not label rows. Mapping them
+    // into the compressed gap would reserve a column for invisible text.
+    if (view) {
+        stacks.erase(std::remove_if(stacks.begin(), stacks.end(), [&](const auto& row) {
+            return std::none_of(view->bands.begin(), view->bands.end(), [&](const auto& band) {
+                return row.cents >= band.lowerCents - 100.0 && row.cents <= band.upperCents + 100.0;
+            });
+        }), stacks.end());
+    }
+
     // Only Do's tonic pitch label nests inside the crescent; other tonic
     // labels reserve space to the left of their scale dot.
     melo::TonicPitchLabel key;
@@ -942,13 +952,20 @@ StaffType::MeloHeaderGeometry StaffType::meloHeaderGeometry(double spatium, doub
         // interval pattern is the same, so the label-collision pattern
         // should be the same too; moving Grey labels right emphasised
         // difference). The right band stays zero.
-        double widest = 0.0;
+        melo::StaffLabelColumn changeColumn(true, 0.15 * spatium);
         for (const melo::LabeledDotStack& stack : stacks) {
+            String text;
             for (const melo::LabeledDotMember& member : stack.members) {
-                widest = std::max(widest, fm.horizontalAdvance(member.label));
+                if (!text.isEmpty()) {
+                    text += u" ";
+                }
+                text += member.label;
             }
+            const double cy = view ? view->yLdFromCents(stack.cents) * dist
+                              : -stack.cents / MELO_CENTS_PER_LINE_DISTANCE * dist;
+            changeColumn.place(melo::pitchLabelLayout(text, labelFont, engravingFont), cy);
         }
-        g.changeLabelBand = widest > 0.0 ? widest + keyAdvance + gap : 0.0;
+        g.changeLabelBand = changeColumn.width() > 0.0 ? changeColumn.width() + keyAdvance + gap : 0.0;
         g.changeRightLabelBand = 0.0;
     }
     g.changeArrowLane = 1.2 * g.indicatorW;
@@ -1031,8 +1048,8 @@ StaffType::MeloHeaderGeometry StaffType::meloHeaderGeometry(double spatium, doub
         g.headerWidth += g.leftLabelBand + g.rightLabelBand + g.braceWidth;
         return g;
     }
-    double maxLeft = 0.0;
-    double maxRight = 0.0;
+    melo::StaffLabelColumn leftColumn(true, 0.15 * spatium);
+    melo::StaffLabelColumn rightColumn(false, 0.15 * spatium);
     for (const melo::LabeledDotStack& stack : stacks) {
         String leftText;
         String rightText;
@@ -1044,17 +1061,27 @@ StaffType::MeloHeaderGeometry StaffType::meloHeaderGeometry(double spatium, doub
             }
             side += member.label;
         }
-        double leftWidth = fm.horizontalAdvance(leftText);
         if (haveKey && !tonicIsDo && std::any_of(stack.members.begin(), stack.members.end(), [&](const auto& member) {
             return member.nGen == key.nGen;
         })) {
-            leftWidth += keyAdvance;
+            leftText = key.label + u": " + leftText;
         }
-        maxLeft = std::max(maxLeft, leftWidth);
+        if (haveKey && tonicIsDo && std::any_of(stack.members.begin(), stack.members.end(), [&](const auto& member) {
+            return member.nGen == key.nGen;
+        })) {
+            rightText = key.label + u": " + rightText;
+        }
+        const double cy = view ? view->yLdFromCents(stack.cents) * dist
+                          : -stack.cents / MELO_CENTS_PER_LINE_DISTANCE * dist;
+        if (!leftText.isEmpty()) {
+            leftColumn.place(melo::pitchLabelLayout(leftText, labelFont, engravingFont), cy);
+        }
         if (!rightText.isEmpty()) {
-            maxRight = std::max(maxRight, fm.horizontalAdvance(rightText));
+            rightColumn.place(melo::pitchLabelLayout(rightText, labelFont, engravingFont), cy);
         }
     }
+    const double maxLeft = leftColumn.width();
+    const double maxRight = rightColumn.width();
     if (maxLeft > 0.0) {
         g.leftLabelBand = maxLeft + gap;
     }

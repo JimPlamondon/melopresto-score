@@ -144,7 +144,7 @@ HeadPaint paintHead(const Score* score, const StaffLines* lines)
                     ++out.dots;
                 } else {
                     const melo::PitchLabelLayout layout = melo::pitchLabelLayout(text.text, labelFont, score->engravingFont());
-                    out.texts.push_back({ text.text, layout.bounds.translated(text.rect.topLeft()) });
+                    out.texts.push_back({ text.text, layout.inkBounds.translated(text.rect.topLeft()) });
                 }
             }
         }
@@ -1929,12 +1929,10 @@ TEST(MeloStaffTests, scaleDotRightLabelRoomDefaultsPersistsAndStaysOutOfKernelSt
     delete score;
 }
 
-// With the setting off the system head is the one drawn before the setting
-// existed: no band right of the dots strictly inside the label-legibility
-// range, the Split band of the widest right-hand name plus the text-to-dot
-// gap at or outside it, and a header no wider than its parts. Control for
-// the test below: at 720 cents the right-hand names then reach the clef.
-TEST(MeloStaffTests, scaleDotRightLabelRoomOffLeavesTheSystemHeadUnchanged)
+// With the optional room off, reserve the actual label typography, including
+// outward packing of overlapping ink. Every part of the header is accounted
+// for; no test may require a label to collide with the clef.
+TEST(MeloStaffTests, scaleDotRightLabelRoomOffReservesPackedNames)
 {
     Score* score = ScoreRW::readScore(u"melostaff_data/scale-dot-label-room.mscx");
     ASSERT_TRUE(score);
@@ -1952,34 +1950,19 @@ TEST(MeloStaffTests, scaleDotRightLabelRoomOffLeavesTheSystemHeadUnchanged)
         const auto& view = st->meloFrameView(score, 0, measure->system());
         const StaffType::MeloHeaderGeometry geometry = st->meloHeaderGeometry(sp, score->style().defaultSpatium(), &view,
                                                                               score->staff(0));
-        muse::draw::Font labelFont(u"Edwin", muse::draw::Font::Type::Text);
-        labelFont.setPointSizeF(9.0 * sp / score->style().defaultSpatium());
-        muse::draw::FontMetrics fm(labelFont);
-        double widestRight = 0.0;
-        if (st->meloResolvedScaleDotLabelMode() == MeloScaleDotLabelMode::Split) {
-            std::vector<melo::LabeledDotStack> stacks;
-            ASSERT_TRUE(melo::scaleDotLabels(st->meloStateJson(), u"melo-canonical-solfa", stacks, 0.0, 1200.0));
-            for (const melo::LabeledDotStack& stack : stacks) {
-                for (const melo::LabeledDotMember& member : stack.members) {
-                    if (member.nGen > 0) {
-                        widestRight = std::max(widestRight, fm.horizontalAdvance(member.label));
-                    }
-                }
-            }
-        }
         const bool legible = g > 690.9 && g < 709.1;
         EXPECT_EQ(st->meloResolvedScaleDotLabelMode(), legible ? MeloScaleDotLabelMode::Left : MeloScaleDotLabelMode::Split);
-        EXPECT_NEAR(geometry.rightLabelBand, legible ? 0.0 : widestRight + 0.25 * sp, EPS) << "at " << g;
+        if (legible) {
+            EXPECT_NEAR(geometry.rightLabelBand, 0.0, EPS);
+        } else {
+            EXPECT_GT(geometry.rightLabelBand, 0.25 * sp);
+        }
         EXPECT_NEAR(geometry.headerWidth, 0.3 * sp + geometry.clefRx + 2.0 * geometry.indicatorW + geometry.leftLabelBand
                     + geometry.rightLabelBand + geometry.braceWidth, EPS) << "at " << g;
         const HeadPaint head = paintHead(score, lines);
         EXPECT_NEAR(head.clef.left(), lines->pos().x() - 0.3 * sp - geometry.clefRx, EPS);
-        if (g == G5) {
-            bool reachesClef = false;
-            for (const HeadPaint::Text& text : head.rightHand()) {
-                reachesClef = reachesClef || text.ink.intersects(head.clef);
-            }
-            EXPECT_TRUE(reachesClef) << "control: with the setting off, a right-hand name reaches the crescent clef at 720 cents";
+        for (const auto& text : head.texts) {
+            EXPECT_GE(text.ink.left(), head.dotColumnLeft - geometry.indicatorW - geometry.leftLabelBand - sp);
         }
     }
     controller.cancel();
@@ -2069,14 +2052,14 @@ TEST(MeloStaffTests, scaleDotRightLabelRoomKeepsRightHandNamesOffTheCrescentClef
         EXPECT_GT(on.room, 0.0);
     }
 
-    // One room, one header width, one dot column, in every tuning.
+    // The optional right-side room and dot-to-clef distance remain stable.
+    // The left band must grow when adjacent full-name ink needs two columns.
     const Stand reference = stand(G12, true);
     for (double g : { G31, G7, G5 }) {
         const Stand on = stand(g, true);
         EXPECT_NEAR(on.room, reference.room, EPS) << "at " << g;
-        EXPECT_NEAR(on.headerWidth, reference.headerWidth, EPS) << "at " << g;
+
         EXPECT_NEAR(on.dotToClef, reference.dotToClef, EPS) << "at " << g;
-        EXPECT_NEAR(on.dotOnPage, reference.dotOnPage, EPS) << "at " << g;
     }
 
     // The room widens the header and nothing else: the staff lines, the clef,
@@ -2287,6 +2270,65 @@ TEST(MeloStaffTests, fullScaleDotNamesFollowVisibleOccurrences)
     EXPECT_TRUE(sawPositive);
     EXPECT_TRUE(sawCoincident);
     delete score;
+}
+
+// Preserve note-row centroids and label-side policy without allowing the
+// measured full-name ink of adjacent rows (notably Mi/Fa) to overlap.
+TEST(MeloStaffTests, fullScaleDotLabelInkDoesNotOverlap)
+{
+    Score* score = ScoreRW::readScore(u"melostaff_data/scale-dot-label-room.mscx");
+    ASSERT_TRUE(score);
+    auto* st = score->staff(0)->staffType(Fraction(0, 1));
+    for (double generator : { G12, G7, G5 - 0.01, G5 }) {
+        melo::TuningController controller(score, 0);
+        ASSERT_TRUE(controller.beginPreview());
+        ASSERT_TRUE(controller.preview(generator));
+        for (auto mode : { MeloScaleDotLabelMode::Left, MeloScaleDotLabelMode::Split, MeloScaleDotLabelMode::Auto }) {
+            st->setMeloScaleDotLabelMode(mode);
+            score->doLayout();
+            const auto paint = paintHead(score, score->firstMeasure()->staffLines(0));
+            ASSERT_GE(paint.texts.size(), 3u);
+            for (size_t i = 0; i < paint.texts.size(); ++i) {
+                for (size_t j = i + 1; j < paint.texts.size(); ++j) {
+                    EXPECT_FALSE(paint.texts[i].ink.intersects(paint.texts[j].ink))
+                        << paint.texts[i].text.toStdString() << " overlaps " << paint.texts[j].text.toStdString()
+                        << " at " << generator << " mode " << int(mode);
+                }
+            }
+        }
+        controller.cancel();
+    }
+    delete score;
+}
+
+TEST(MeloStaffTests, fullScaleDotLabelInkStaysSeparateAcrossRegistersAndCollectionChanges)
+{
+    for (const char16_t* fixture : { u"melostaff_data/m9-satb-hymn.mscx", u"melostaff_data/m5-scale.mscx" }) {
+        Score* score = ScoreRW::readScore(fixture);
+        ASSERT_TRUE(score);
+        for (double generator : { G12, G5 - 0.01, G5 }) {
+            melo::TuningController controller(score, 0);
+            ASSERT_TRUE(controller.beginPreview());
+            ASSERT_TRUE(controller.preview(generator));
+            size_t checked = 0;
+            for (Measure* measure = score->firstMeasure(); measure; measure = measure->nextMeasure()) {
+                for (staff_idx_t staff = 0; staff < score->nstaves(); ++staff) {
+                    const auto paint = paintHead(score, measure->staffLines(staff));
+                    for (size_t i = 0; i < paint.texts.size(); ++i) {
+                        ++checked;
+                        for (size_t j = i + 1; j < paint.texts.size(); ++j) {
+                            EXPECT_FALSE(paint.texts[i].ink.intersects(paint.texts[j].ink))
+                                << muse::String(fixture).toStdString() << ": " << paint.texts[i].text.toStdString()
+                                << " overlaps " << paint.texts[j].text.toStdString() << " at " << generator;
+                        }
+                    }
+                }
+            }
+            EXPECT_GT(checked, 10u);
+            controller.cancel();
+        }
+        delete score;
+    }
 }
 
 // The bridge wrappers name the pack; the list of sets, each with the display

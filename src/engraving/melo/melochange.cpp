@@ -181,6 +181,7 @@ StaffType::MeloHeaderGeometry changeTerrainGeometry(const StaffType* staffType, 
         std::vector<LabeledDotStack> fullRows;
         if (scaleDotLabels(staffType->meloStateJson(), noteLabelPack(staffType->score()), fullRows,
                            staffType->meloFrameBottomCents() - 100.0, staffType->meloFrameTopCents() + 100.0)) {
+            StaffLabelColumn column(true, 0.15 * spatium);
             for (const auto& row : fullRows) {
                 String text;
                 bool hasTonic = false;
@@ -191,8 +192,13 @@ StaffType::MeloHeaderGeometry changeTerrainGeometry(const StaffType* staffType, 
                     text += member.label;
                     hasTonic = hasTonic || (haveTonic && member.nGen == tonic.nGen);
                 }
-                measureLabel(text, hasTonic);
+                if (hasTonic && haveTonic) {
+                    text = tonic.label + u": " + text;
+                }
+                column.place(pitchLabelLayout(text, labelFont, font),
+                             -row.cents / StaffType::MELO_CENTS_PER_LINE_DISTANCE * staffType->lineDistance().val() * spatium);
             }
+            geometry.changeLabelBand = std::max(geometry.changeLabelBand, column.width() + 0.25 * spatium);
         }
     }
     for (const ChangeStack& stack : model.dotStacks) {

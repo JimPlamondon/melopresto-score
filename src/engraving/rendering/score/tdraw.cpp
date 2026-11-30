@@ -2902,9 +2902,11 @@ void TDraw::drawMeloChangeTerrain(const StaffLines* item, Painter* painter, cons
                 return {};
             };
 
+            melo::StaffLabelColumn changeColumn(true, 0.15 * _spatium);
             // Dots (Kernel notehead classes); ALL labels LEFT of the dots
             // (owner ruling 2026-08-16: the change stack must look like
-            // the header stack — same interval pattern, same collisions).
+            // the header stack — same interval pattern). Crowded names
+            // move outward without changing their vertical alignment.
             for (const melo::ChangeStack& stack : model.dotStacks) {
                 for (double stackCents : instancesOf(stack.members.front())) {
                     double dx = 0.0;
@@ -2958,8 +2960,7 @@ void TDraw::drawMeloChangeTerrain(const StaffLines* item, Painter* painter, cons
                             = melo::pitchLabelLayout(text, labelFont, font);
                         painter->setPen(Pen(item->curColor(opt)));
                         melo::drawPitchLabel(painter,
-                                             PointF(labelRight - gap - textLayout.bounds.right(),
-                                                    cy - (textLayout.bounds.top() + textLayout.bounds.bottom()) / 2.0),
+                                             changeColumn.place(textLayout, cy) + PointF(labelRight - gap, 0.0),
                                              labelFont, font, textLayout);
                     }
                     if (!rightText.isEmpty()) {
@@ -3004,8 +3005,7 @@ void TDraw::drawMeloChangeTerrain(const StaffLines* item, Painter* painter, cons
                             = melo::pitchLabelLayout(text, labelFont, font);
                         painter->setPen(Pen(item->curColor(opt)));
                         melo::drawPitchLabel(painter,
-                                             PointF(labelRight - gap - textLayout.bounds.right(),
-                                                    cy - (textLayout.bounds.top() + textLayout.bounds.bottom()) / 2.0),
+                                             changeColumn.place(textLayout, cy) + PointF(labelRight - gap, 0.0),
                                              labelFont, font, textLayout);
                     }
                 }
@@ -3338,6 +3338,8 @@ void TDraw::draw(const StaffLines* item, Painter* painter, const PaintOptions& o
                     const double inset = 0.15 * _spatium;
                     const double dotColLeft = dotCenterX - indicatorW;
                     const double dotColRight = dotCenterX + indicatorW;
+                    melo::StaffLabelColumn leftColumn(true, inset);
+                    melo::StaffLabelColumn rightColumn(false, inset);
                     for (const StaffType::MeloFrameBand& band : view.bands) {
                         std::vector<double> drawnLabelStacks;
                         // The current-key label's row and text: the band's lowest
@@ -3395,26 +3397,25 @@ void TDraw::draw(const StaffLines* item, Painter* painter, const PaintOptions& o
                                 if (!leftText.isEmpty()) {
                                     const melo::PitchLabelLayout textLayout
                                         = melo::pitchLabelLayout(leftText, labelFont, item->score()->engravingFont());
-                                    const double baseline
-                                        = centroidY - (textLayout.bounds.top() + textLayout.bounds.bottom()) / 2.0;
+                                    const PointF origin = leftColumn.place(textLayout, centroidY)
+                                                          + PointF(dotColLeft - gap, 0.0);
                                     painter->setPen(Pen(item->curColor(opt)));
                                     melo::drawPitchLabel(painter,
-                                                         PointF(dotColLeft - gap - textLayout.bounds.right(), baseline),
+                                                         origin,
                                                          labelFont, item->score()->engravingFont(), textLayout);
                                     if (pitchRow && !tonicIsDo && !opt.isPrinting) {
                                         const auto prefix = melo::pitchLabelLayout(keyText, labelFont, item->score()->engravingFont());
-                                        item->recordMeloHeaderPitchTarget({ prefix.bounds.translated(PointF(dotColLeft - gap
-                                                                                                            - textLayout.bounds.right(),
-                                                                                                            baseline)),
+                                        item->recordMeloHeaderPitchTarget({ prefix.bounds.translated(origin),
                                                                             band.labelPeriodIndex, meloSt->meloStateJson(), keyText });
                                     }
                                 }
                                 if (!rightText.isEmpty()) {
                                     const melo::PitchLabelLayout textLayout
                                         = melo::pitchLabelLayout(rightText, labelFont, item->score()->engravingFont());
-                                    const double baseline
-                                        = centroidY - (textLayout.bounds.top() + textLayout.bounds.bottom()) / 2.0;
-                                    const double x = dotColRight + gap;
+                                    const PointF origin = rightColumn.place(textLayout, centroidY)
+                                                          + PointF(dotColRight + gap, 0.0);
+                                    const double baseline = origin.y();
+                                    const double x = origin.x();
                                     RectF backing = textLayout.bounds.translated(PointF(x, baseline));
                                     backing.adjust(-inset, -inset, inset, inset);
                                     painter->setNoPen();
