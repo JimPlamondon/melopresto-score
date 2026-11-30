@@ -868,7 +868,7 @@ static double meloWidestRightHeaderText(const String& stateJson, const String& p
         }
         if (tonicRow) {
             auto row = [&](const String& pitchName) {
-                return names.isEmpty() ? pitchName + u":" : pitchName + u": " + names;
+                return names.isEmpty() ? pitchName : pitchName + u" " + names;
             };
             widest = std::max(widest, width(row(key.label)));
             for (const String& pitchName : rowPitchNames) {
@@ -934,14 +934,14 @@ StaffType::MeloHeaderGeometry StaffType::meloHeaderGeometry(double spatium, doub
         });
     });
     double keyAdvance = haveKey
-                        ? melo::pitchLabelLayout(key.label + u": ", labelFont, engravingFont).advance : 0.0;
+                        ? melo::pitchLabelLayout(key.label + u" ", labelFont, engravingFont).advance : 0.0;
     if (view && keyAdvance > 0.0) {
         // Milestone 8: reserve for the widest band label of this system (the
         // whole-piece view is one band carrying its own row's label).
         for (const MeloFrameBand& band : view->bands) {
             if (!band.tonicLabel.isEmpty()) {
                 keyAdvance = std::max(keyAdvance,
-                                      melo::pitchLabelLayout(band.tonicLabel + u": ", labelFont, engravingFont).advance);
+                                      melo::pitchLabelLayout(band.tonicLabel + u" ", labelFont, engravingFont).advance);
             }
         }
     }
@@ -1064,12 +1064,12 @@ StaffType::MeloHeaderGeometry StaffType::meloHeaderGeometry(double spatium, doub
         if (haveKey && !tonicIsDo && std::any_of(stack.members.begin(), stack.members.end(), [&](const auto& member) {
             return member.nGen == key.nGen;
         })) {
-            leftText = key.label + u": " + leftText;
+            leftText = key.label + u" " + leftText;
         }
         if (haveKey && tonicIsDo && std::any_of(stack.members.begin(), stack.members.end(), [&](const auto& member) {
             return member.nGen == key.nGen;
         })) {
-            rightText = key.label + u": " + rightText;
+            rightText = key.label + u" " + rightText;
         }
         const double cy = view ? view->yLdFromCents(stack.cents) * dist
                           : -stack.cents / MELO_CENTS_PER_LINE_DISTANCE * dist;

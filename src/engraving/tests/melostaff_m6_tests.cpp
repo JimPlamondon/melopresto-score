@@ -1399,9 +1399,11 @@ TEST(MeloStaffTests, changeTerrainLabelsOnlyTheNewTonicAndSeparatesCompoundArrow
                 for (const auto& data : item.datas) {
                     const auto& state = drawing->states.at(data.state);
                     for (const auto& text : data.texts) {
-                        if (text.text.contains(u": ") && text.rect.x() >= 0.0) {
+                        EXPECT_FALSE(text.text.contains(u": "));
+                        const size_t gap = text.text.indexOf(u' ');
+                        if (gap != muse::nidx && gap > 1 && text.text.at(gap - 1).isDigit() && text.rect.x() >= 0.0) {
                             ++pitchLabels;
-                            EXPECT_TRUE(text.text.endsWith(u": " + c.tonic)) << text.text.toStdString();
+                            EXPECT_TRUE(text.text.endsWith(u" " + c.tonic)) << text.text.toStdString();
                             EXPECT_TRUE(text.text.startsWith(c.key ? u"G" : u"C")) << text.text.toStdString();
                         }
                     }

@@ -186,8 +186,8 @@ struct JiLine {
 };
 
 /// The staff's current-key label (owner spec 2026-08-17): the tonic's
-/// sounding pitch name + MIDI octave, e.g. "C4", drawn as "[PitchN]:" left
-/// of the tonic indicator. Kernel-derived (pinned or default reference).
+/// sounding pitch name + MIDI octave, e.g. "C4", without punctuation, beside
+/// the tonic indicator. Kernel-derived (pinned or default reference).
 struct TonicPitchLabel {
     muse::String label;     // "C4", "E♭3", "F♯4", "E𝄫3", "F𝄪4"
     int keyNumber = 0;
@@ -198,7 +198,7 @@ bool tonicPitchLabel(const muse::String& stateJson, TonicPitchLabel& out);
 /// Milestone 8 (owner finding 2, 2026-08-18): the current-key label for the
 /// tonic instance in frame period `periodIndex` (period k = [k·P, (k+1)·P)
 /// cents above the extent's lower Do) — the label of THAT row, so a
-/// "[PitchN]:" always names the octave of the row it sits on. Period 0 is
+/// "[PitchN]" always names the octave of the row it sits on. Period 0 is
 /// exactly tonicPitchLabel. Same op with the additive period_index field.
 bool tonicPitchLabelInPeriod(const muse::String& stateJson, int periodIndex, TonicPitchLabel& out);
 

@@ -201,7 +201,7 @@ TEST_F(Engraving_MeloStaffM8BandElisionTests, m8WholeViewIsOneBandWithLegacyGeom
     EXPECT_EQ(whole.bands[0].yTopLd, 0.0);
     EXPECT_EQ(whole.bands[0].segments.size(), jst->meloFrameSegments().size());
     EXPECT_EQ(whole.bands[0].segments.size(), 5u);   // five segments across the fitted note extent
-    // The whole frame's "[PitchN]:" names the period index selected by the
+    // The whole frame's "[PitchN]" names the period index selected by the
     // Kernel for its lowest labelled tonic row, not an inferred extent centre.
     EXPECT_EQ(whole.bands[0].labelPeriodIndex, -1);
     melo::TonicPitchLabel wholeLabel;
@@ -732,7 +732,7 @@ TEST_F(Engraving_MeloStaffM8BandElisionTests, m8StaffHeightAndSystemDistanceUseT
     delete two;
 }
 
-// Owner finding 2 (2026-08-18): every "[PitchN]:" names the octave of the row
+// Owner finding 2 (2026-08-18): every "[PitchN]" names the octave of the row
 // it sits on — header labels of whole and banded stacks and the change
 // indicator's terrain label — checked against the Kernel's per-period label
 // for the row the text is drawn on.
@@ -747,19 +747,23 @@ TEST_F(Engraving_MeloStaffM8BandElisionTests, m8OctaveLabelsNameTheirRowEverywhe
         Painter p(prv, "m8");
         p.setViewport(RectF(0, 0, 4000, 4000));
         PaintOptions opt;
+        opt.isPrinting = true; // Exclude the screen-only hidden-octave count from pitch text.
         lines->renderer()->drawItem(lines, &p, opt);
         p.endDraw();
         std::vector<Labeled> out;
         std::function<void(const DrawData::Item&)> walk = [&](const DrawData::Item& item) {
             for (const DrawData::Data& d : item.datas) {
                 for (const DrawText& t : d.texts) {
-                    // "<Letter><accidentals><octave>: ..." e.g. "C2: Do", "Eb-1:"
-                    const size_t colon = t.text.indexOf(u':');
-                    if (colon != muse::nidx && colon >= 1 && colon <= 5) {
-                        const Char first = t.text.at(0);
-                        const Char last = t.text.at(colon - 1);
+                    // Pitch text may be split after a musical accidental glyph.
+                    // Neither whole pitches nor their octave run carry punctuation.
+                    EXPECT_FALSE(t.text.contains(u": ") || t.text.endsWith(u":"));
+                    const size_t space = t.text.indexOf(u' ');
+                    const String token = space == muse::nidx ? t.text : t.text.left(space);
+                    if (!token.isEmpty() && token.size() <= 5) {
+                        const Char first = token.front();
+                        const Char last = token.at(token.size() - 1);
                         if (((first >= u'A' && first <= u'G') || first.isDigit() || first == u'-') && last.isDigit()) {
-                            out.push_back({ t.text.left(colon), t.rect.top() });
+                            out.push_back({ token, t.rect.top() });
                         }
                     }
                 }
@@ -815,7 +819,7 @@ TEST_F(Engraving_MeloStaffM8BandElisionTests, m8OctaveLabelsNameTheirRowEverywhe
     }
     delete score;
     // Change indicator terrain (M6/M7 gate: bar 2 moves to reference 53, La-mode):
-    // the terrain's "[PitchN]:" is the Kernel label of ITS row's period.
+    // the terrain's "[PitchN]" is the Kernel label of ITS row's period.
     MasterScore* gate = ScoreRW::readScore(u"melostaff_data/m7-gate.mscz");
     ASSERT_TRUE(gate);
     gate->doLayout();
@@ -1361,7 +1365,8 @@ TEST_F(Engraving_MeloStaffM8BandElisionTests, fixedRatioEdgeKeepsSoDotAndLabelAn
         for (const DrawData::Data& data : item.datas) {
             for (const DrawText& text : data.texts) {
                 sawSo = sawSo || text.text.contains(u"So");
-                if (text.text.contains(u"C2:")) {
+                EXPECT_FALSE(text.text.contains(u":"));
+                if (text.text == u"C2") {
                     sawTonicPitch = true;
                     tonicPitchX = text.rect.left();
                     tonicPitchRight = text.rect.right();
@@ -1465,7 +1470,7 @@ TEST_F(Engraving_MeloStaffM8BandElisionTests, changeIndicatorAnchorsOnTheDoLineT
 
     // Paint check on the accepted M5 piece: Do-mode -> La-mode at bar 2 on a
     // one-period staff. The new tonic's label must be the UPPER register
-    // ("A4: La", not "A3: La") and every terrain text must lie on the staff.
+    // ("A4 La", not "A3 La") and every terrain text must lie on the staff.
     MasterScore* score = ScoreRW::readScore(u"melostaff_data/m5-mode.mscx");
     ASSERT_TRUE(score);
     score->doLayout();
@@ -1490,12 +1495,12 @@ TEST_F(Engraving_MeloStaffM8BandElisionTests, changeIndicatorAnchorsOnTheDoLineT
     std::function<void(const DrawData::Item&)> walk = [&](const DrawData::Item& item) {
         for (const DrawData::Data& d : item.datas) {
             for (const DrawText& t : d.texts) {
-                if (t.text.contains(u"A4: La")) {
+                if (t.text.contains(u"A4 La")) {
                     sawA4La = true;
                     EXPECT_GE(t.rect.top(), topY - lines->spatium()) << "label above the staff";
                     EXPECT_LE(t.rect.top(), bottomY + lines->spatium()) << "label below the staff";
                 }
-                if (t.text.contains(u"A3: La")) {
+                if (t.text.contains(u"A3 La")) {
                     sawA3La = true;
                 }
             }
@@ -2038,7 +2043,8 @@ TEST_F(Engraving_MeloStaffM8BandElisionTests, emptyHalfStaffHeadersUseTonicSpeci
                     if (text.text.startsWith(u"M5=")) {
                         EXPECT_FALSE(text.text.contains(u"3:"));
                         EXPECT_FALSE(text.text.contains(u"5:"));
-                    } else if (text.text.contains(u":")) {
+                    } else if (text.text.startsWith(view.bands.front().tonicLabel)) {
+                        EXPECT_FALSE(text.text.contains(u":"));
                         ++staffLabels;
                         if (i == 2 || i == 3) {
                             EXPECT_GT(text.rect.left(), dotCenterX) << "Do staff " << i;

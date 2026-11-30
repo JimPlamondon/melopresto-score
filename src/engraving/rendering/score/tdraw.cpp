@@ -2948,10 +2948,10 @@ void TDraw::drawMeloChangeTerrain(const StaffLines* item, Painter* painter, cons
                         side += scaleKind ? occurrenceName(member.nGen, stackCents) : member.label;
                     }
                     const double cy = yOf(stackCents);
-                    // The new tonic's row carries "[PitchN]:" first.
+                    // The new tonic's row carries "[PitchN]" first.
                     for (const melo::ChangePoint& member : stack.members) {
                         if (isNewTonic(member) && !text.isEmpty()) {
-                            text = keyLabelForRow(stackCents) + u": " + text;
+                            text = keyLabelForRow(stackCents) + u" " + text;
                             break;
                         }
                     }
@@ -2973,7 +2973,7 @@ void TDraw::drawMeloChangeTerrain(const StaffLines* item, Painter* painter, cons
             }
             // Tonic indicators (settled §3.3 construction) with labels
             // left when no dot already labels that row; the NEW
-            // tonic's row carries the current-key label "[PitchN]:"
+            // tonic's row carries the current-key label "[PitchN]"
             // (owner spec 2026-08-17).
             for (const melo::ChangePoint& tp : model.tonicIndicators) {
                 for (double tpCents : instancesOf(tp)) {
@@ -2999,7 +2999,7 @@ void TDraw::drawMeloChangeTerrain(const StaffLines* item, Painter* painter, cons
                     if (!labelled) {
                         muse::String text = tp.label;
                         if (isNewTonic(tp)) {
-                            text = keyLabelForRow(tpCents) + u": " + text;
+                            text = keyLabelForRow(tpCents) + u" " + text;
                         }
                         const melo::PitchLabelLayout textLayout
                             = melo::pitchLabelLayout(text, labelFont, font);
@@ -3318,7 +3318,7 @@ void TDraw::draw(const StaffLines* item, Painter* painter, const PaintOptions& o
             {
                 const MeloScaleDotLabelMode labelMode = meloSt->meloResolvedScaleDotLabelMode();
                 std::vector<melo::LabeledDotStack> labelStacks;
-                // Current-key label "[PitchN]:" left of the tonic indicator's
+                // Current-key label "[PitchN]" beside the tonic indicator's
                 // row (owner spec 2026-08-17) — Kernel-derived; drawn even
                 // when class labels are off.
                 melo::TonicPitchLabel keyLabel;
@@ -3384,7 +3384,7 @@ void TDraw::draw(const StaffLines* item, Painter* painter, const PaintOptions& o
                                     // Do's pitch label fits inside the crescent. Other
                                     // tonics keep their pitch label left of the dot.
                                     muse::String& side = tonicIsDo ? rightText : leftText;
-                                    side = side.isEmpty() ? keyText + u":" : keyText + u": " + side;
+                                    side = side.isEmpty() ? keyText : keyText + u" " + side;
                                 }
                                 // Painter::drawText rescales the CURRENT
                                 // painter font by 1200/deviceDpi in place
