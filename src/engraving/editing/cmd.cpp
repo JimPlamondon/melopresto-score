@@ -27,6 +27,7 @@
 */
 
 #include <assert.h>
+#include <algorithm>
 #include <set>
 
 #include "translation.h"
@@ -3985,12 +3986,17 @@ void Score::realtimeAdvance(bool allowTransposition)
         Chord* prevChord = prevCR->isChord() ? toChord(prevCR) : 0;
         bool partOfChord = false;
         for (const MidiInputEvent& ev : midiPitches) {
-            addTiedMidiPitch(ev.pitch, partOfChord, prevChord, allowTransposition);
+            if (ev.native) {
+                addTiedNativePitch(ev.nPer, ev.nGen, partOfChord, prevChord);
+            } else {
+                addTiedMidiPitch(ev.pitch, partOfChord, prevChord, allowTransposition);
+            }
             partOfChord = true;
         }
     }
 
-    if (prevCR->measure() != is.segment()->measure()) {
+    const bool nativeHeld = std::any_of(midiPitches.begin(), midiPitches.end(), [](const MidiInputEvent& event) { return event.native; });
+    if (prevCR->measure() != is.segment()->measure() && !nativeHeld) {
         // just advanced across barline. Now simplify tied notes.
         score()->regroupNotesAndRests(prevCR->measure()->tick(), is.segment()->measure()->tick(), is.track());
     }

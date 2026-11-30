@@ -1832,6 +1832,30 @@ Note* Score::addTiedMidiPitch(int pitch, bool addFlag, Chord* prevChord, bool al
     return n;
 }
 
+Note* Score::addTiedNativePitch(int nPer, int nGen, bool addFlag, Chord* prevChord)
+{
+    Note* note = addNativePitch(nPer, nGen, addFlag);
+    if (!note || !prevChord) {
+        return note;
+    }
+    for (Note* prior : prevChord->notes()) {
+        if (!prior->hasMeloPitch() || prior->meloNPer() != nPer || prior->meloNGen() != nGen) {
+            continue;
+        }
+        Tie* tie = Factory::createTie(dummy());
+        tie->setStartNote(prior);
+        tie->setEndNote(note);
+        tie->setTick(prior->tick());
+        tie->setTick2(note->tick());
+        tie->setTrack(note->track());
+        note->setTieBack(tie);
+        prior->setTieFor(tie);
+        undoAddElement(tie);
+        break;
+    }
+    return note;
+}
+
 NoteVal Score::noteVal(int pitch, staff_idx_t staffIdx, bool allowTransposition) const
 {
     NoteVal nval(pitch);
@@ -1882,6 +1906,58 @@ Note* Score::addMidiPitch(int pitch, bool addFlag, bool allowTransposition)
 {
     NoteVal nval = noteVal(pitch, m_is.staffIdx(), allowTransposition);
     return addPitch(nval, addFlag);
+}
+
+Note* Score::addNativePitch(int nPer, int nGen, bool addFlag)
+{
+    NoteVal value;
+    value.hasMeloPitch = true;
+    value.meloNPer = nPer;
+    value.meloNGen = nGen;
+    // A lattice note's conventional projection is filled by Note::prepareNval.
+    value.pitch = 0;
+    if (!inputState().segment() || !Note::prepareNval(value, staff(inputState().staffIdx()), inputState().tick())) {
+        return nullptr;
+    }
+    if (addFlag) {
+        ChordRest* current = inputState().cr();
+        if (!current || !current->isChord()) {
+            return nullptr;
+        }
+        // A new native attack or a held continuation belongs at this tick.
+        // Tied-chord entry would add it retroactively through the whole tie
+        // chain, which changes an earlier written occurrence.
+        return addNote(toChord(current), value);
+    }
+    return addPitch(value, false);
+}
+
+bool Score::releaseNativePitch(uint64_t generation, uint16_t voice)
+{
+    auto& active = activeMidiPitches();
+    const auto held = std::find_if(active.begin(), active.end(), [generation, voice](const MidiInputEvent& value) {
+        return value.native && value.nativeGeneration == generation && value.nativeVoice == voice;
+    });
+    if (held == active.end()) {
+        return false;
+    }
+    const int nPer = held->nPer;
+    const int nGen = held->nGen;
+    const Fraction onsetTick = held->nativeOnsetTick;
+    active.erase(held);
+    const ChordRest* current = inputState().cr();
+    if (!current || !current->isChord() || current->tick() == onsetTick) {
+        return true;
+    }
+    for (Note* note : toChord(current)->notes()) {
+        if (!note->hasMeloPitch() || note->meloNPer() != nPer || note->meloNGen() != nGen) {
+            continue;
+        }
+        deleteItem(note->tieBack());
+        deleteItem(note);
+        break;
+    }
+    return true;
 }
 
 //---------------------------------------------------------
