@@ -472,18 +472,6 @@ bool toneDiamondSettings(std::vector<ToneDiamondSetting>& settings, uint32_t& ge
     return !settings.empty();
 }
 
-bool labelLegibilityRange(double& minCents, double& maxCents)
-{
-    JsonValue result;
-    if (!okResult(callBridge(String(u"{\"abi\":2,\"op\":\"label_legibility_range\"}")), result)) {
-        return false;
-    }
-    JsonObject o = result.toObject();
-    minCents = o.value("min_cents").toDouble();
-    maxCents = o.value("max_cents").toDouble();
-    return true;
-}
-
 bool scaleDotLabels(const String& stateJson, const String& packId, std::vector<LabeledDotStack>& stacks, double lowerCents,
                     double upperCents)
 {

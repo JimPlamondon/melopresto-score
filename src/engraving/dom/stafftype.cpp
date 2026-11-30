@@ -794,32 +794,6 @@ void StaffType::setMeloStateJson(const String& s)
 }
 
 //---------------------------------------------------------
-//   meloResolvedScaleDotLabelMode
-//    Auto resolves against the Kernel's label-legibility range with
-//    STRICT comparisons and no epsilon (owner ruling 2026-08-15):
-//    Left strictly inside, Split at or outside either exact boundary.
-//    Explicit modes pass through. A bridge failure keeps labels off.
-//---------------------------------------------------------
-
-MeloScaleDotLabelMode StaffType::meloResolvedScaleDotLabelMode() const
-{
-    if (m_meloScaleDotLabelMode != MeloScaleDotLabelMode::Auto) {
-        return m_meloScaleDotLabelMode;
-    }
-    double generatorCents = 0.0;
-    double periodCents = 0.0;
-    double minCents = 0.0;
-    double maxCents = 0.0;
-    if (!melo::staffMetrics(m_meloStateJson, generatorCents, periodCents)
-        || !melo::labelLegibilityRange(minCents, maxCents)) {
-        return MeloScaleDotLabelMode::None;
-    }
-    return (generatorCents > minCents && generatorCents < maxCents)
-           ? MeloScaleDotLabelMode::Left
-           : MeloScaleDotLabelMode::Split;
-}
-
-//---------------------------------------------------------
 //   meloWidestRightHeaderText
 //    The width of the widest text the system head writes on the right
 //    of the scale-dot column for one state: the names of a stack's
@@ -987,7 +961,7 @@ StaffType::MeloHeaderGeometry StaffType::meloHeaderGeometry(double spatium, doub
         }
     }
 
-    const MeloScaleDotLabelMode mode = meloResolvedScaleDotLabelMode();
+    const MeloScaleDotLabelMode mode = meloScaleDotLabelMode();
 
     // Room for names on the right of the scale dots (owner request
     // 2026-11-26), a per-staff fact read from the staff's base staff type.
@@ -1019,18 +993,14 @@ StaffType::MeloHeaderGeometry StaffType::meloHeaderGeometry(double spatium, doub
                                                       rowPitchNames, labelFont, engravingFont, labelLower, labelUpper);
             double rangeMin = 0.0;
             double rangeMax = 0.0;
-            double legibleMin = 0.0;
-            double legibleMax = 0.0;
-            if (melo::generatorRange(rangeMin, rangeMax) && melo::labelLegibilityRange(legibleMin, legibleMax)) {
+            if (melo::generatorRange(rangeMin, rangeMax)) {
                 for (double generatorCents : { rangeMin, rangeMax }) {
                     String retuned;
                     if (!melo::retuneGenerator(m_meloStateJson, generatorCents, retuned)) {
                         continue;
                     }
-                    // The label mode this staff type resolves to at that tuning.
-                    const bool splitNames = m_meloScaleDotLabelMode == MeloScaleDotLabelMode::Split
-                                            || (m_meloScaleDotLabelMode == MeloScaleDotLabelMode::Auto
-                                                && !(generatorCents > legibleMin && generatorCents < legibleMax));
+                    // The explicit label mode is independent of tuning.
+                    const bool splitNames = mode == MeloScaleDotLabelMode::Split;
                     widest = std::max(widest,
                                       meloWidestRightHeaderText(retuned, packId, splitNames, rowPitchNames, labelFont, engravingFont,
                                                                 labelLower, labelUpper));

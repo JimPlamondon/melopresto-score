@@ -259,7 +259,7 @@ void MeloStaffSettingsModel::removeChange()
 void MeloStaffSettingsModel::setStaffOption(const QString& name, int value)
 {
     const int highest = name == "elision" ? 2 : name == "labels" ? 3 : name == "rightLabelRoom" ? 1 : -1;
-    if (value < 0 || value > highest) {
+    if (value < 0 || value > highest || (name == "labels" && value == 0)) {
         return;
     }
     Score* score = nullptr;
