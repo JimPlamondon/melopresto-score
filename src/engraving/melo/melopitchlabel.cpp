@@ -189,9 +189,12 @@ StaffLabelText staffLabelText(const muse::String& state, const std::vector<Label
     if (result.pitchRight) {
         if (!result.right.isEmpty()) {
             result.right += u" ";
-            result.pitchOffset = pitchLabelLayout(result.right, font, engravingFont).advance;
         }
         result.right += pitch;
+        // Measure the final shaped suffix: prefix advances can differ by
+        // fractional font units because of kerning and subscript shaping.
+        result.pitchOffset = pitchLabelLayout(result.right, font, engravingFont).inkBounds.right()
+                             - pitchLayout.inkBounds.right();
     } else {
         result.left = result.left.isEmpty() ? pitch : pitch + u" " + result.left;
     }
