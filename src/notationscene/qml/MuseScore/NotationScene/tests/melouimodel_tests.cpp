@@ -878,7 +878,7 @@ TEST_F(MeloUiModelTests, SpelledPitchGlyphsAlignWithTextAndMergedChangeLabelsFit
     const auto geometry = melo::changeTerrainGeometry(type, score->firstMeasure()->spatium(), score->style().defaultSpatium(), indicator);
     melo::TonicPitchLabel pitch;
     ASSERT_TRUE(melo::tonicPitchLabel(editor.destinationState, pitch));
-    muse::String text = pitch.label + u" ";
+    muse::String text;
     for (const auto& member : indicator.dotStacks.front().members) {
         text += member.label + u" ";
     }
@@ -886,6 +886,8 @@ TEST_F(MeloUiModelTests, SpelledPitchGlyphsAlignWithTextAndMergedChangeLabelsFit
     textFont.setPointSizeF(9.0 * score->firstMeasure()->spatium() / score->style().defaultSpatium());
     const auto label = melo::pitchLabelLayout(text, textFont, font);
     EXPECT_GE(geometry.changeLabelBand, label.bounds.width() + 0.25 * score->firstMeasure()->spatium());
+    const auto pitchLayout = melo::pitchLabelLayout(pitch.label, textFont, font);
+    EXPECT_GE(geometry.changeRightLabelBand, pitchLayout.bounds.width() + 0.25 * score->firstMeasure()->spatium());
 }
 
 TEST_F(MeloUiModelTests, DoAndLaHeaderPitchInkAndEditTargetClearTheClefInAllThreeTunings)
@@ -960,9 +962,9 @@ TEST_F(MeloUiModelTests, DoAndLaHeaderPitchInkAndEditTargetClearTheClefInAllThre
                                                                           << view.bands.front().tonicLabel.toStdString();
                     muse::RectF bounds;
                     for (const auto& target : lines->meloHeaderPitchTargets()) {
-                        if (muse::String(tonicName) == u"Do") {
+                        if (muse::String(tonicName) == u"Do" && tuning.first != 5) {
                             EXPECT_GT(target.ink.left(), dotCenter + geometry.indicatorW);
-                            EXPECT_LT(target.ink.right(), clefLeft + geometry.clefRx);
+                            EXPECT_LT(target.ink.right(), clefLeft);
                         } else {
                             EXPECT_LT(target.ink.right(), clefLeft);
                             EXPECT_LT(target.ink.right(), dotCenter - geometry.indicatorW);
@@ -1203,7 +1205,7 @@ TEST_F(MeloUiModelTests, PaintedKeyChangePitchMatchingHeaderRejectsDoubleClickAn
                 const auto& state = drawing->states.at(data.state);
                 for (const auto& text : data.texts) {
                     paintedTexts << text.text.toQString();
-                    if (!text.text.startsWith(target.label + u" ")) {
+                    if (text.text != target.label) {
                         continue;
                     }
                     const auto ink = melo::pitchLabelLayout(target.label, state.font, score->engravingFont()).bounds;
