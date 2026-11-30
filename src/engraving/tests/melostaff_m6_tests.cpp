@@ -1394,17 +1394,18 @@ TEST(MeloStaffTests, changeTerrainLabelsOnlyTheNewTonicAndSeparatesCompoundArrow
             const double shaftWidth = head.penCents / StaffType::MELO_CENTS_PER_LINE_DISTANCE * dist;
             std::vector<double> shafts;
             size_t pitchLabels = 0;
+            std::vector<double> pitchPositions;
             const auto drawing = provider->drawData();
             std::function<void(const DrawData::Item&)> inspect = [&](const DrawData::Item& item) {
                 for (const auto& data : item.datas) {
                     const auto& state = drawing->states.at(data.state);
                     for (const auto& text : data.texts) {
                         EXPECT_FALSE(text.text.contains(u": "));
-                        const size_t gap = text.text.indexOf(u' ');
-                        if (gap != muse::nidx && gap > 1 && text.text.at(gap - 1).isDigit() && text.rect.x() >= 0.0) {
+                        if (text.text.startsWith(c.key ? u"G" : u"C") && text.text.size() > 1
+                            && text.text.at(text.text.size() - 1).isDigit() && text.rect.x() >= 0.0) {
                             ++pitchLabels;
-                            EXPECT_TRUE(text.text.endsWith(u" " + c.tonic)) << text.text.toStdString();
-                            EXPECT_TRUE(text.text.startsWith(c.key ? u"G" : u"C")) << text.text.toStdString();
+                            pitchPositions.push_back(text.rect.x());
+                            EXPECT_FALSE(text.text.contains(c.tonic)) << "pitch and tonic name are on opposite sides";
                         }
                     }
                     for (const auto& polygon : data.polygons) {
@@ -1485,6 +1486,10 @@ TEST(MeloStaffTests, changeTerrainLabelsOnlyTheNewTonicAndSeparatesCompoundArrow
             }
             const double dotLeft = dotCenterX - g.indicatorW;
             const double dotRight = dotCenterX + g.indicatorW;
+            for (double x : pitchPositions) {
+                EXPECT_GT(x, dotRight);
+                EXPECT_LT(x, dotRight + g.changeRightLabelBand);
+            }
             for (size_t i = 0; i < model.arrows.size(); ++i) {
                 SCOPED_TRACE(model.arrows[i].kind.toStdString());
                 if (model.arrows[i].kind == u"mode") {

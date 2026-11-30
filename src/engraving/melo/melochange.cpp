@@ -163,16 +163,18 @@ StaffType::MeloHeaderGeometry changeTerrainGeometry(const StaffType* staffType, 
 {
     auto geometry = staffType->meloHeaderGeometry(spatium, defaultSpatium);
     // The terrain can merge classes which are not together in a scale-dot
-    // row. Measure the actual merged label, including its spelled pitch.
+    // row. Measure note names left and the tonic pitch separately right.
     muse::draw::Font labelFont(u"Edwin", muse::draw::Font::Type::Text);
     labelFont.setPointSizeF(9.0 * spatium / defaultSpatium);
     const auto font = staffType->score() ? staffType->score()->engravingFont() : nullptr;
     TonicPitchLabel tonic;
     const bool haveTonic = tonicPitchLabel(staffType->meloStateJson(), tonic);
-    const double oldBand = geometry.changeLabelBand;
+    const double oldBand = geometry.changeLabelBand + geometry.changeRightLabelBand;
     auto measureLabel = [&](String text, bool hasTonic) {
         if (hasTonic && haveTonic) {
-            text = tonic.label + u" " + text;
+            const auto pitch = pitchLabelLayout(tonic.label, labelFont, font);
+            geometry.changeRightLabelBand = std::max(geometry.changeRightLabelBand,
+                                                     std::max(pitch.advance, pitch.bounds.right()) + 0.5 * spatium);
         }
         const auto layout = pitchLabelLayout(text, labelFont, font);
         geometry.changeLabelBand = std::max(geometry.changeLabelBand, layout.bounds.width() + 0.25 * spatium);
@@ -184,16 +186,11 @@ StaffType::MeloHeaderGeometry changeTerrainGeometry(const StaffType* staffType, 
             StaffLabelColumn column(true, 0.15 * spatium);
             for (const auto& row : fullRows) {
                 String text;
-                bool hasTonic = false;
                 for (const auto& member : row.members) {
                     if (!text.isEmpty()) {
                         text += u" ";
                     }
                     text += member.label;
-                    hasTonic = hasTonic || (haveTonic && member.nGen == tonic.nGen);
-                }
-                if (hasTonic && haveTonic) {
-                    text = tonic.label + u" " + text;
                 }
                 column.place(pitchLabelLayout(text, labelFont, font),
                              -row.cents / StaffType::MELO_CENTS_PER_LINE_DISTANCE * staffType->lineDistance().val() * spatium);
@@ -216,7 +213,7 @@ StaffType::MeloHeaderGeometry changeTerrainGeometry(const StaffType* staffType, 
     for (const ChangePoint& point : model.tonicIndicators) {
         measureLabel(point.label, haveTonic && point.nGen == tonic.nGen);
     }
-    geometry.changeTerrainWidth += geometry.changeLabelBand - oldBand;
+    geometry.changeTerrainWidth += geometry.changeLabelBand + geometry.changeRightLabelBand - oldBand;
     if (!model.arrows.empty()) {
         // Owner rule 2026-09-12 (2a), from the corpus census (mode-only is the
         // rarest kind in every corpus, key-only the commonest): mode arrows

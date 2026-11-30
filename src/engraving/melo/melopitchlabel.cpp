@@ -8,6 +8,8 @@
  * Copyright (C) 2026 MuseScore Limited and others
  */
 #include "melopitchlabel.h"
+#include "melobridge.h"
+#include "engraving/dom/stafftype.h"
 
 #include <algorithm>
 
@@ -74,6 +76,129 @@ PitchLabelLayout pitchLabelLayout(const String& text, const Font& textFont,
     layout.inkBounds.unite(accidentalInk.translated(PointF(layout.accidentalX, layout.accidentalY)));
     layout.inkBounds.unite(fm.tightBoundingRect(layout.parts.afterAccidental).translated(PointF(layout.afterX, 0.0)));
     return layout;
+}
+
+SymId scaleDotSymbol(const String& state, int generator)
+{
+    String token;
+    if (noteheadToken(state, generator, token)) {
+        if (token == u"triangle-vertex-up") {
+            return SymId::noteheadTriangleUpBlack;
+        }
+        if (token == u"triangle-vertex-down") {
+            return SymId::noteheadTriangleDownBlack;
+        }
+        if (token == u"square-vertex-up") {
+            return SymId::noteheadDiamondBlack;
+        }
+        if (token == u"square-edge-up") {
+            return SymId::noteheadSquareBlack;
+        }
+    }
+    return SymId::noteheadHalf;
+}
+
+bool scaleDotStackIntersects(const String& state, const std::vector<int>& generators, double cents,
+                             double lower, double upper, double unitsPerCent, const IEngravingFontPtr& font)
+{
+    if (!font) {
+        return false;
+    }
+    double top = 0.0, bottom = 0.0;
+    for (int generator : generators) {
+        const SymId symbol = scaleDotSymbol(state, generator);
+        const RectF ink = font->bbox(symbol, 1.0);
+        const double offset = symbol == SymId::noteheadTriangleUpBlack ? -ink.height() / 6.0
+                              : symbol == SymId::noteheadTriangleDownBlack ? ink.height() / 6.0 : 0.0;
+        top = std::min(top, ink.top() + offset);
+        bottom = std::max(bottom, ink.bottom() + offset);
+    }
+    return bottom >= (cents - upper) * unitsPerCent - 1e-6
+           && top <= (cents - lower) * unitsPerCent + 1e-6;
+}
+
+StaffLabelText staffLabelText(const muse::String& state, const std::vector<LabeledDotStack>& stacks, const LabeledDotStack& row,
+                              MeloScaleDotLabelMode mode, int tonicGen, const String& pitch,
+                              double unitsPerCent, double clearance, const Font& font,
+                              const IEngravingFontPtr& engravingFont)
+{
+    auto onLeft = [&](int generator) { return mode == MeloScaleDotLabelMode::Left || generator <= 0; };
+    auto names = [&](const LabeledDotStack& stack, bool left) {
+        String text;
+        if (mode != MeloScaleDotLabelMode::None) {
+            for (const auto& member : stack.members) {
+                if (onLeft(member.nGen) == left) {
+                    if (!text.isEmpty()) {
+                        text += u" ";
+                    }
+                    text += member.label;
+                }
+            }
+        }
+        return text;
+    };
+    StaffLabelText result;
+    result.left = names(row, true);
+    result.right = names(row, false);
+    if (pitch.isEmpty()) {
+        return result;
+    }
+    const bool tonicLeft = onLeft(tonicGen);
+    result.pitchRight = tonicLeft;
+    const auto pitchLayout = pitchLabelLayout(pitch, font, engravingFont);
+    const RectF pitchInk = pitchLayout.inkBounds.translated(PointF(0.0, -pitchLayout.bounds.center().y()));
+    // The near-unison exception belongs to a visual dot cluster. Ordinary
+    // adjacent rows keep opposite-side pitches; StaffLabelColumn packs their
+    // text outward. Only near-coincident dots require the tonic-side fallback.
+    auto dotRange = [&](const LabeledDotStack& stack, bool oppositeOnly) {
+        double top = 0.0, bottom = 0.0;
+        for (const auto& member : stack.members) {
+            if (oppositeOnly && onLeft(member.nGen) == tonicLeft) {
+                continue;
+            }
+            const SymId symbol = scaleDotSymbol(state, member.nGen);
+            const RectF ink = engravingFont ? engravingFont->bbox(symbol, 1.0) : RectF();
+            const double offset = symbol == SymId::noteheadTriangleUpBlack ? -ink.height() / 6.0
+                                  : symbol == SymId::noteheadTriangleDownBlack ? ink.height() / 6.0 : 0.0;
+            top = std::min(top, ink.top() + offset);
+            bottom = std::max(bottom, ink.bottom() + offset);
+        }
+        return std::make_pair(top, bottom);
+    };
+    const auto tonicDot = dotRange(row, false);
+    for (const auto& other : stacks) {
+        const String opposite = names(other, !tonicLeft);
+        if (opposite.isEmpty()) {
+            continue;
+        }
+        const double dy = -(other.cents - row.cents) * unitsPerCent;
+        const auto otherDot = dotRange(other, true);
+        // Near-coincident means a dot centre enters the other's ink, not
+        // merely that two neighbouring noteheads approach at their edges.
+        if ((dy < tonicDot.first || dy > tonicDot.second)
+            && (0.0 < otherDot.first + dy || 0.0 > otherDot.second + dy)) {
+            continue;
+        }
+        const auto otherLayout = pitchLabelLayout(opposite, font, engravingFont);
+        const RectF ink = otherLayout.inkBounds.translated(PointF(0.0, dy - otherLayout.bounds.center().y()));
+        if (pitchInk.top() < ink.bottom() + clearance && pitchInk.bottom() + clearance > ink.top()) {
+            result.pitchRight = !tonicLeft;
+            break;
+        }
+    }
+    if (result.pitchRight) {
+        if (!result.right.isEmpty()) {
+            result.right += u" ";
+        }
+        result.right += pitch;
+        // Measure the final shaped suffix: prefix advances can differ by
+        // fractional font units because of kerning and subscript shaping.
+        result.pitchOffset = pitchLabelLayout(result.right, font, engravingFont).inkBounds.right()
+                             - pitchLayout.inkBounds.right();
+    } else {
+        result.left = result.left.isEmpty() ? pitch : pitch + u" " + result.left;
+    }
+    return result;
 }
 
 PointF StaffLabelColumn::place(const PitchLabelLayout& layout, double centroidY)
