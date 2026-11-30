@@ -31,6 +31,7 @@
 #include "engraving/dom/instrument.h"
 #include "engraving/dom/pitchspelling.h"
 #include "engraving/dom/measure.h"
+#include "engraving/dom/barline.h"
 
 #include "io/file.h"
 
@@ -223,6 +224,49 @@ TEST_F(Mei_Tests, hiddenHarmonySurvivesMeiRoundTrip)
         }
         EXPECT_EQ(actual, expected);
     }
+}
+
+TEST_F(Mei_Tests, meloGeneratedCourtesyBarlineDoesNotBecomeAuthored)
+{
+    auto importFunc = [](MasterScore* score, const muse::io::path_t& path) -> Err {
+        MeiReader reader(nullptr);
+        return reader.import(score, path);
+    };
+    std::unique_ptr<MasterScore> score(ScoreRW::readScore(MEI_DIR + u"melo/v5/melo-synthetic.mei", false, importFunc));
+    ASSERT_TRUE(score);
+    Measure* measure = score->firstMeasure();
+    ASSERT_TRUE(measure);
+    ASSERT_TRUE(score->staff(0)->staffType(measure->tick())->isMelo());
+    BarLine* bar = const_cast<BarLine*>(measure->endBarLine());
+    ASSERT_TRUE(bar);
+    score->rebuildMidiMapping();
+    QTemporaryDir directory;
+    const QString path = directory.filePath("barline.mei");
+    const auto rightBarline = [&]() {
+        MeiWriter writer;
+        EXPECT_EQ(writer.writeScore(score.get(), String::fromQString(path)), Err::NoError);
+        QFile file(path);
+        EXPECT_TRUE(file.open(QIODevice::ReadOnly));
+        QXmlStreamReader xml(&file);
+        while (!xml.atEnd()) {
+            xml.readNext();
+            if (xml.isStartElement() && xml.name() == u"measure" && xml.namespaceUri() == u"http://www.music-encoding.org/ns/mei") {
+                return xml.attributes().value("right").toString();
+            }
+        }
+        ADD_FAILURE() << "export has no measure";
+        return QString();
+    };
+    bar->setBarLineType(BarLineType::DOUBLE);
+    bar->setGenerated(true);
+    EXPECT_EQ(rightBarline(), QString());
+    bar->setGenerated(false);
+    EXPECT_EQ(rightBarline(), QString("dbl"));
+    bar->setGenerated(true);
+    bar->setBarLineType(BarLineType::END);
+    EXPECT_EQ(rightBarline(), QString("end"));
+    bar->setBarLineType(BarLineType::END_REPEAT);
+    EXPECT_EQ(rightBarline(), QString("rptend"));
 }
 
 TEST_F(Mei_Tests, sparseLayerNumbersKeepVoiceIdentityAcrossMeasures)

@@ -484,28 +484,33 @@ bool labelLegibilityRange(double& minCents, double& maxCents)
     return true;
 }
 
-bool scaleDotLabels(const String& stateJson, const String& packId, std::vector<LabeledDotStack>& stacks)
+bool scaleDotLabels(const String& stateJson, const String& packId, std::vector<LabeledDotStack>& stacks, double lowerCents,
+                    double upperCents)
 {
-    String envelope = String(u"{\"abi\":2,\"op\":\"scale_dot_labels\",\"state\":%1%2}").arg(stateJson).arg(packField(packId));
+    String envelope
+        = String(u"{\"abi\":2,\"op\":\"scale_dot_labels\",\"state\":%1%2,\"lower_cents\":%3,\"upper_cents\":%4}").arg(stateJson).arg(
+              packField(packId)).arg(String::number(lowerCents, 17)).arg(String::number(upperCents, 17));
     JsonValue result;
     if (!okResult(callBridge(envelope), result)) {
-        return false;
-    }
-    double generatorCents = 0.0;
-    double periodCents = 0.0;
-    if (!staffMetrics(stateJson, generatorCents, periodCents)) {
         return false;
     }
     stacks.clear();
     JsonArray array = result.toArray();
     for (size_t i = 0; i < array.size(); ++i) {
         JsonObject stack = array.at(i).toObject();
+        if (!stack.value("cents").isNumber() || !stack.value("members").isArray()) {
+            return false;
+        }
         LabeledDotStack out;
-        out.cents = stack.value("ordinate").toDouble() * periodCents;
+        out.cents = stack.value("cents").toDouble();
         JsonArray members = stack.value("members").toArray();
         for (size_t j = 0; j < members.size(); ++j) {
             JsonObject member = members.at(j).toObject();
-            out.members.push_back({ member.value("nGen").toInt(),
+            if (!member.value("nPer").isNumber() || !member.value("nGen").isNumber() || !member.value("label").isString()) {
+                stacks.clear();
+                return false;
+            }
+            out.members.push_back({ member.value("nPer").toInt(), member.value("nGen").toInt(),
                                     member.value("name").toString(),
                                     member.value("label").toString() });
         }

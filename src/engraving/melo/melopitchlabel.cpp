@@ -9,6 +9,8 @@
  */
 #include "melopitchlabel.h"
 
+#include <algorithm>
+
 #include "draw/fontmetrics.h"
 #include "draw/painter.h"
 
@@ -49,6 +51,7 @@ PitchLabelLayout pitchLabelLayout(const String& text, const Font& textFont,
     FontMetrics fm(textFont);
     if (layout.parts.accidental == SymId::noSym || !engravingFont) {
         layout.bounds = fm.boundingRect(text);
+        layout.inkBounds = fm.tightBoundingRect(text);
         layout.advance = fm.horizontalAdvance(text);
         return layout;
     }
@@ -67,7 +70,57 @@ PitchLabelLayout pitchLabelLayout(const String& text, const Font& textFont,
     layout.bounds = fm.boundingRect(layout.parts.beforeAccidental);
     layout.bounds.unite(accidentalInk.translated(PointF(layout.accidentalX, layout.accidentalY)));
     layout.bounds.unite(fm.boundingRect(layout.parts.afterAccidental).translated(PointF(layout.afterX, 0.0)));
+    layout.inkBounds = fm.tightBoundingRect(layout.parts.beforeAccidental);
+    layout.inkBounds.unite(accidentalInk.translated(PointF(layout.accidentalX, layout.accidentalY)));
+    layout.inkBounds.unite(fm.tightBoundingRect(layout.parts.afterAccidental).translated(PointF(layout.afterX, 0.0)));
     return layout;
+}
+
+PointF StaffLabelColumn::place(const PitchLabelLayout& layout, double centroidY)
+{
+    PointF origin(m_left ? -layout.inkBounds.right() : -layout.inkBounds.left(),
+                  centroidY - layout.bounds.center().y());
+    RectF ink = layout.inkBounds.translated(origin);
+    // Moving only outward terminates after passing every earlier rectangle.
+    for (size_t pass = 0; pass <= m_ink.size(); ++pass) {
+        bool moved = false;
+        for (const RectF& prior : m_ink) {
+            if (ink.top() >= prior.bottom() + m_clearance || ink.bottom() + m_clearance <= prior.top()
+                || ink.left() >= prior.right() + m_clearance || ink.right() + m_clearance <= prior.left()) {
+                continue;
+            }
+            const double dx = m_left ? prior.left() - m_clearance - ink.right()
+                              : prior.right() + m_clearance - ink.left();
+            origin.rx() += dx;
+            ink.translate(dx, 0.0);
+            moved = true;
+        }
+        if (!moved) {
+            break;
+        }
+    }
+    m_ink.push_back(ink);
+    return origin;
+}
+
+double StaffLabelColumn::width() const
+{
+    // Reserve the sum of widths in each connected vertical cluster. This
+    // also covers any subset admitted by cropped glyph ink at a frame edge.
+    auto rows = m_ink;
+    std::sort(rows.begin(), rows.end(), [](const RectF& a, const RectF& b) { return a.top() < b.top(); });
+    double widest = 0.0, clusterWidth = 0.0, bottom = 0.0;
+    for (const RectF& ink : rows) {
+        if (clusterWidth > 0.0 && ink.top() < bottom + m_clearance) {
+            clusterWidth += m_clearance + ink.width();
+            bottom = std::max(bottom, ink.bottom());
+        } else {
+            clusterWidth = ink.width();
+            bottom = ink.bottom();
+        }
+        widest = std::max(widest, clusterWidth);
+    }
+    return widest;
 }
 
 void drawPitchLabel(Painter* painter, const PointF& baselineOrigin, const Font& textFont,

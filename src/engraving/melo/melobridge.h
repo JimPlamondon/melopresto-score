@@ -155,9 +155,10 @@ bool toneDiamondSettings(std::vector<ToneDiamondSetting>& settings, uint32_t& ge
 /// strictly inside, Split at or outside.
 bool labelLegibilityRange(double& minCents, double& maxCents);
 
-/// One labeled member of a scale-dot stack: its canonical note-class name
-/// (the identity, e.g. "Do") and its label in the requested pack.
+/// One actual scale note: complete lattice identity, canonical class name,
+/// and full note name (including structural octave) in the requested pack.
 struct LabeledDotMember {
+    int nPer = 0;
     int nGen = 0;
     muse::String name;
     muse::String label;
@@ -173,7 +174,8 @@ struct LabeledDotStack {
 /// The staff's scale-dot stacks with per-member labels — ordered stack
 /// topology preserved; the flat/sharp side split is the caller's
 /// nGen-sign check, never transported.
-bool scaleDotLabels(const muse::String& stateJson, const muse::String& packId, std::vector<LabeledDotStack>& stacks);
+bool scaleDotLabels(const muse::String& stateJson, const muse::String& packId, std::vector<LabeledDotStack>& stacks, double lowerCents,
+                    double upperCents);
 
 /// One Kernel-owned Just Intonation staff line: exact just cents, prime
 /// limit, and VTR-gated visibility for the state's current generator.
