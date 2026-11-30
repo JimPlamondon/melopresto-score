@@ -172,7 +172,7 @@ StaffType::MeloHeaderGeometry changeTerrainGeometry(const StaffType* staffType, 
     const double oldBand = geometry.changeLabelBand;
     auto measureLabel = [&](String text, bool hasTonic) {
         if (hasTonic && haveTonic) {
-            text = tonic.label + u": " + text;
+            text = tonic.label + u" " + text;
         }
         const auto layout = pitchLabelLayout(text, labelFont, font);
         geometry.changeLabelBand = std::max(geometry.changeLabelBand, layout.bounds.width() + 0.25 * spatium);
@@ -193,7 +193,7 @@ StaffType::MeloHeaderGeometry changeTerrainGeometry(const StaffType* staffType, 
                     hasTonic = hasTonic || (haveTonic && member.nGen == tonic.nGen);
                 }
                 if (hasTonic && haveTonic) {
-                    text = tonic.label + u": " + text;
+                    text = tonic.label + u" " + text;
                 }
                 column.place(pitchLabelLayout(text, labelFont, font),
                              -row.cents / StaffType::MELO_CENTS_PER_LINE_DISTANCE * staffType->lineDistance().val() * spatium);

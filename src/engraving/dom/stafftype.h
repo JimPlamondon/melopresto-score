@@ -287,14 +287,14 @@ public:
         double changeLeftArrowLane = 0.0;    // mode arrow(s), LEFT of the dots between dots and labels (owner 2026-09-12)
         double changeArrowLane = 0.0;        // key arrow(s), RIGHT of the dots
         double changeTerrainWidth = 0.0;
-        double keyLabelAdvance = 0.0;        // "[PitchN]: " current-key label, left of the tonic row (owner spec 2026-08-17)
+        double keyLabelAdvance = 0.0;        // "[PitchN] " current-key label beside the tonic row
         // Milestone 8, owner ruling 3b (2026-08-18): a hollow stack follows the
         // keyboard precedent — a brace joins its bands at the system head.
         double braceWidth = 0.0;             // brace glyph width (x-magnified) + akkoladeBarDistance; 0 unless banded
         double braceMagX = 0.0;              // horizontal magnification of the brace glyph (MuseScore's Bracket rule)
     };
     // `view` (Milestone 8, optional): for a banded view the current-key
-    // label advance is the WIDEST band label, so every band's "[PitchN]:"
+    // label advance is the WIDEST band label, so every band's "[PitchN]"
     // fits the reserved header; null or a one-band view is today's.
     // `staff` (optional): the staff this type draws on. The room for names on
     // the right of the scale dots is a per-staff fact read from that staff's

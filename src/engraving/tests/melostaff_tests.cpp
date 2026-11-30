@@ -1681,10 +1681,10 @@ TEST(MeloStaffTests, pitchLabelRendererSelectsProperMusicSymbolsForEveryAccident
         { u"F𝄪4", SymId::accidentalDoubleSharp },
     };
     for (const auto& [label, expected] : cases) {
-        const melo::PitchLabelParts parts = melo::pitchLabelParts(label + u": La");
+        const melo::PitchLabelParts parts = melo::pitchLabelParts(label + u" La");
         EXPECT_EQ(parts.beforeAccidental, label.left(1));
         EXPECT_EQ(parts.accidental, expected);
-        EXPECT_EQ(parts.afterAccidental, label.mid(label.size() - 1) + u": La");
+        EXPECT_EQ(parts.afterAccidental, label.mid(label.size() - 1) + u" La");
     }
 }
 
@@ -2040,7 +2040,8 @@ TEST(MeloStaffTests, scaleDotRightLabelRoomKeepsRightHandNamesOffTheCrescentClef
         for (const HeadPaint::Text& text : right) {
             sawMi = sawMi || text.text.contains(u"Mi");
             sawTi = sawTi || text.text.contains(u"Ti");
-            sawPitchName = sawPitchName || text.text.contains(u":");
+            sawPitchName = sawPitchName || text.text.startsWith(u"C4");
+            EXPECT_FALSE(text.text.contains(u":"));
             EXPECT_FALSE(text.ink.intersects(head.clef)) << text.text.toStdString() << " at " << g;
             EXPECT_LT(text.ink.right(), head.clef.left()) << text.text.toStdString() << " at " << g;
         }
@@ -2170,7 +2171,7 @@ TEST(MeloStaffTests, scaleDotLabelsAreWrittenInTheScoresNoteNameSet)
         return std::find(texts.begin(), texts.end(), muse::String(name)) != texts.end();
     };
     auto pitchNameOnTheRight = [](const Names& names) {
-        return std::any_of(names.right.begin(), names.right.end(), [](const muse::String& t) { return t.endsWith(u":"); });
+        return std::any_of(names.right.begin(), names.right.end(), [](const muse::String& t) { return t == u"C4"; });
     };
 
     const Names canonical = names(u"melo-canonical-solfa");
