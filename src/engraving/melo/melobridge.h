@@ -150,11 +150,6 @@ struct ToneDiamondSetting {
 /// Kernel-owned named Tone Diamond settings for host controls.
 bool toneDiamondSettings(std::vector<ToneDiamondSetting>& settings, uint32_t& generatorParamId, uint32_t& xParamId, uint32_t& yParamId);
 
-/// The Kernel's scale-dot label-legibility range (owner-defined,
-/// distinct from the valid tuning range): Auto label mode reads Left
-/// strictly inside, Split at or outside.
-bool labelLegibilityRange(double& minCents, double& maxCents);
-
 /// One actual scale note: complete lattice identity, canonical class name,
 /// and full note name (including structural octave) in the requested pack.
 struct LabeledDotMember {

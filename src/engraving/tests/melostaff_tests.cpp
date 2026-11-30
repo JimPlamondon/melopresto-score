@@ -991,7 +991,7 @@ TEST(MeloStaffTests, shadowNoteShowsNoLedgerLinesOnMeloStaff)
 
 // Scale-dot labels (owner epiphany 2026-08-15), Phase 3: the per-staff
 // display mode — fork-owned StaffType presentation state, default
-// Auto, serialized as its own tag, never entering the Kernel state.
+// Split, serialized as its own tag, never entering the Kernel state.
 TEST(MeloStaffTests, scaleDotLabelModeDefaultsPersistsAndStaysOutOfKernelState)
 {
     Score* score = ScoreRW::readScore(u"melostaff_data/collision.mscx");
@@ -999,12 +999,12 @@ TEST(MeloStaffTests, scaleDotLabelModeDefaultsPersistsAndStaysOutOfKernelState)
     StaffType* st = score->staff(0)->staffType(Fraction(0, 1));
     ASSERT_TRUE(st && st->isMelo());
 
-    // Absent tag reads as Auto.
-    EXPECT_EQ(st->meloScaleDotLabelMode(), MeloScaleDotLabelMode::Auto);
+    // Absent tag reads as double-column.
+    EXPECT_EQ(st->meloScaleDotLabelMode(), MeloScaleDotLabelMode::Split);
 
-    // All four values round-trip through mscx write/read.
+    // All three values round-trip through mscx write/read.
     for (auto mode : { MeloScaleDotLabelMode::None, MeloScaleDotLabelMode::Left,
-                       MeloScaleDotLabelMode::Split, MeloScaleDotLabelMode::Auto }) {
+                       MeloScaleDotLabelMode::Split }) {
         st->setMeloScaleDotLabelMode(mode);
         EXPECT_EQ(st->meloScaleDotLabelMode(), mode);
         const muse::String path = u"melo_label_mode_roundtrip.mscx";
@@ -1012,11 +1012,15 @@ TEST(MeloStaffTests, scaleDotLabelModeDefaultsPersistsAndStaysOutOfKernelState)
         std::ifstream in(path.toStdString());
         const std::string xml((std::istreambuf_iterator<char>(in)),
                               std::istreambuf_iterator<char>());
-        if (mode == MeloScaleDotLabelMode::Auto) {
-            // Default mode: tag may be omitted; absent reads Auto.
+        if (mode == MeloScaleDotLabelMode::Split) {
+            EXPECT_EQ(xml.find("<meloScaleDotLabels>"), std::string::npos);
         } else {
             EXPECT_NE(xml.find("<meloScaleDotLabels>"), std::string::npos);
         }
+        Score* restored = ScoreRW::readScore(path, true);
+        ASSERT_TRUE(restored);
+        EXPECT_EQ(restored->staff(0)->staffType(Fraction(0, 1))->meloScaleDotLabelMode(), mode);
+        delete restored;
         // The mode NEVER enters the Kernel state JSON.
         EXPECT_EQ(st->meloStateJson().toStdString().find("ScaleDotLabel"), std::string::npos);
         EXPECT_EQ(st->meloStateJson().toStdString().find("label"), std::string::npos);
@@ -1053,47 +1057,61 @@ TEST(MeloStaffTests, scaleDotLabelModeRoundTripsAndSpansAreIndependent)
     const std::string xml((std::istreambuf_iterator<char>(in)),
                           std::istreambuf_iterator<char>());
     EXPECT_NE(xml.find(">left<"), std::string::npos);
-    EXPECT_NE(xml.find(">split<"), std::string::npos);
+    Score* restored = ScoreRW::readScore(path, true);
+    ASSERT_TRUE(restored);
+    EXPECT_EQ(restored->staff(0)->staffType(Fraction(0, 1))->meloScaleDotLabelMode(), MeloScaleDotLabelMode::Left);
+    EXPECT_EQ(restored->staff(0)->staffType(Fraction(16, 4))->meloScaleDotLabelMode(), MeloScaleDotLabelMode::Split);
+    delete restored;
     delete score;
 }
 
-// Phase 4: Auto resolves via the Kernel's label-legibility range with
-// STRICT comparisons — Left strictly inside (690.9, 709.1), Split at
-// or outside either exact boundary. Test-only epsilon; production has
-// none.
-TEST(MeloStaffTests, scaleDotLabelAutoResolvesExactlyAtLegibilityBoundaries)
+// Both column choices remain explicit throughout the supported tuning range.
+TEST(MeloStaffTests, scaleDotLabelColumnsDoNotSwitchWithTuning)
 {
     Score* score = ScoreRW::readScore(u"melostaff_data/collision.mscx");
     ASSERT_TRUE(score);
     StaffType* st = score->staff(0)->staffType(Fraction(0, 1));
     ASSERT_TRUE(st && st->isMelo());
-    st->setMeloScaleDotLabelMode(MeloScaleDotLabelMode::Auto);
-
+    EXPECT_EQ(st->meloScaleDotLabelMode(), MeloScaleDotLabelMode::Split);
     melo::TuningController controller(score, 0);
-    const double eps = 0.001;
-    const struct {
-        double g;
-        MeloScaleDotLabelMode want;
-    } cases[] = {
-        { 690.9 - eps, MeloScaleDotLabelMode::Split },
-        { 690.9,       MeloScaleDotLabelMode::Split },
-        { 690.9 + eps, MeloScaleDotLabelMode::Left },
-        { 700.0,       MeloScaleDotLabelMode::Left },
-        { 709.1 - eps, MeloScaleDotLabelMode::Left },
-        { 709.1,       MeloScaleDotLabelMode::Split },
-        { 709.1 + eps, MeloScaleDotLabelMode::Split },
-    };
-    for (const auto& c : cases) {
+    for (auto mode : { MeloScaleDotLabelMode::Split, MeloScaleDotLabelMode::Left, MeloScaleDotLabelMode::None }) {
+        st->setMeloScaleDotLabelMode(mode);
         ASSERT_TRUE(controller.beginPreview());
-        ASSERT_TRUE(controller.preview(c.g));
-        EXPECT_EQ(st->meloResolvedScaleDotLabelMode(), c.want) << "at " << c.g;
+        for (double generator : { G7, G31, G12, G5 }) {
+            ASSERT_TRUE(controller.preview(generator));
+            EXPECT_EQ(st->meloScaleDotLabelMode(), mode);
+        }
         controller.cancel();
+        EXPECT_EQ(st->meloScaleDotLabelMode(), mode);
     }
-    // Explicit modes pass through unresolved.
-    st->setMeloScaleDotLabelMode(MeloScaleDotLabelMode::None);
-    EXPECT_EQ(st->meloResolvedScaleDotLabelMode(), MeloScaleDotLabelMode::None);
-    st->setMeloScaleDotLabelMode(MeloScaleDotLabelMode::Split);
-    EXPECT_EQ(st->meloResolvedScaleDotLabelMode(), MeloScaleDotLabelMode::Split);
+    delete score;
+}
+
+// The default column grouping is read from actual recorded header text.
+TEST(MeloStaffTests, defaultScaleDotLabelsUseBothColumnsAtTwelveEdo)
+{
+    Score* score = ScoreRW::readScore(u"melostaff_data/collision.mscx");
+    ASSERT_TRUE(score);
+    score->doLayout();
+    const auto head = paintHead(score, score->firstMeasure()->staffLines(0));
+    for (const auto& name : { u"Do", u"Re", u"Fa", u"So", u"Mi", u"La", u"Ti" }) {
+        const muse::String prefix(name);
+        const bool left = prefix == u"Do" || prefix == u"Re" || prefix == u"Fa" || prefix == u"So";
+        bool found = false;
+        for (const auto& label : head.texts) {
+            if (!label.text.startsWith(prefix)) {
+                continue;
+            }
+            found = true;
+            EXPECT_GT(label.text.size(), prefix.size());
+            if (left) {
+                EXPECT_LT(label.ink.right(), head.dotColumnLeft) << label.text.toStdString();
+            } else {
+                EXPECT_GT(label.ink.left(), head.dotColumnRight) << label.text.toStdString();
+            }
+        }
+        EXPECT_TRUE(found) << prefix.toStdString();
+    }
     delete score;
 }
 
@@ -1167,7 +1185,7 @@ TEST(MeloStaffTests, edgeCollisionStacksAlwaysStraddleTheReSplit)
 }
 
 // Phase 5 (labels FINAL §13): the labels-enabled controller sweep — the
-// same shared controller, all four modes, per-tick semantic assertions
+// same shared controller, all three modes, per-tick semantic assertions
 // and the latency floor. Gated by MELO_SWEEP=1 with artifacts in
 // MELO_SWEEP_OUT (suffix -labels).
 TEST(MeloStaffTests, labelsEnabledControllerSweepHasNoStaleLabels)
@@ -1183,9 +1201,8 @@ TEST(MeloStaffTests, labelsEnabledControllerSweepHasNoStaleLabels)
         = { u"collision", u"ode-to-joy", u"acc-chromatic", u"mode-change", u"grym",
             u"m5-mode", u"m5-key-up", u"m5-key-down", u"m5-scale", u"m5-key-mode", u"m5-syshead" };
     const MeloScaleDotLabelMode modes[]
-        = { MeloScaleDotLabelMode::Auto, MeloScaleDotLabelMode::Left,
-            MeloScaleDotLabelMode::Split, MeloScaleDotLabelMode::None };
-    const char* modeNames[] = { "auto", "left", "split", "none" };
+        = { MeloScaleDotLabelMode::Left, MeloScaleDotLabelMode::Split, MeloScaleDotLabelMode::None };
+    const char* modeNames[] = { "left", "split", "none" };
 
     for (const muse::String& piece : pieces) {
         Score* score = ScoreRW::readScore(u"melostaff_data/" + piece + u".mscx");
@@ -1194,27 +1211,21 @@ TEST(MeloStaffTests, labelsEnabledControllerSweepHasNoStaleLabels)
         StaffType* st = score->staff(0)->staffType(Fraction(0, 1));
         ASSERT_TRUE(st && st->isMelo());
         melo::TuningController controller(score, 0);
-        double rMin = 0.0, rMax = 0.0;
-        ASSERT_TRUE(melo::labelLegibilityRange(rMin, rMax));
 
         std::ofstream sem(std::string(outDir) + "/" + piece.toStdString() + "-labels-semantics.jsonl");
         std::ofstream lat(std::string(outDir) + "/" + piece.toStdString() + "-labels-latency.txt");
 
-        for (int m = 0; m < 4; ++m) {
+        for (int m = 0; m < 3; ++m) {
             st->setMeloScaleDotLabelMode(modes[m]);
             std::vector<double> applied;
             ASSERT_TRUE(controller.beginPreview());
-            // Warm-up round trip, then one captured round trip plus the
-            // exact legibility boundaries and their neighbors.
+            // Warm-up round trip, then one captured round trip.
             for (int i = 0; i <= 80; ++i) {
                 ASSERT_TRUE(controller.preview(680.0 + 0.5 * i));
             }
             std::vector<double> samples;
             for (int i = 0; i <= 160; ++i) {
                 samples.push_back(i <= 80 ? 680.0 + 0.5 * i : 720.0 - 0.5 * (i - 80));
-            }
-            for (double b : { rMin - 0.001, rMin, rMin + 0.001, rMax - 0.001, rMax, rMax + 0.001 }) {
-                samples.push_back(b);
             }
             for (double g : samples) {
                 ASSERT_TRUE(controller.preview(g));
@@ -1223,14 +1234,9 @@ TEST(MeloStaffTests, labelsEnabledControllerSweepHasNoStaleLabels)
                 double mg = 0.0, mp = 0.0;
                 ASSERT_TRUE(melo::staffMetrics(st->meloStateJson(), mg, mp));
                 ASSERT_NEAR(mg, g, 1e-9);
-                // Resolved mode is correct for the applied tuning.
-                const MeloScaleDotLabelMode resolved = st->meloResolvedScaleDotLabelMode();
-                if (modes[m] == MeloScaleDotLabelMode::Auto) {
-                    ASSERT_EQ(resolved, (g > rMin && g < rMax)
-                              ? MeloScaleDotLabelMode::Left : MeloScaleDotLabelMode::Split);
-                } else {
-                    ASSERT_EQ(resolved, modes[m]);
-                }
+                // The selected grouping survives the applied tuning.
+                const MeloScaleDotLabelMode resolved = st->meloScaleDotLabelMode();
+                ASSERT_EQ(resolved, modes[m]);
                 // Labels re-derive from the CURRENT state every tick.
                 std::vector<melo::LabeledDotStack> stacks;
                 ASSERT_TRUE(melo::scaleDotLabels(st->meloStateJson(), u"melo-canonical-solfa", stacks, 0.0, 1200.0));
@@ -1262,7 +1268,7 @@ TEST(MeloStaffTests, labelsEnabledControllerSweepHasNoStaleLabels)
                 << " max_ms=" << applied[n - 1] << " dropped=0\n";
             EXPECT_LE(applied[n * 95 / 100], 33.3) << piece.toStdString() << " " << modeNames[m];
             // Deterministic semantic record at the boundaries per mode.
-            for (double g : { rMin, 700.0, rMax }) {
+            for (double g : { G7, G12, G5 }) {
                 ASSERT_TRUE(controller.beginPreview());
                 ASSERT_TRUE(controller.preview(g));
                 std::vector<melo::LabeledDotStack> stacks;
@@ -1283,7 +1289,7 @@ TEST(MeloStaffTests, labelsEnabledControllerSweepHasNoStaleLabels)
                 controller.cancel();
             }
         }
-        st->setMeloScaleDotLabelMode(MeloScaleDotLabelMode::Auto);
+        st->setMeloScaleDotLabelMode(MeloScaleDotLabelMode::Split);
         delete score;
     }
 }
@@ -1479,7 +1485,7 @@ TEST(MeloStaffTests, wideMelodyControllerSweepKeepsFrameValidAndFast)
         score->doLayout();
         StaffType* st = score->staff(0)->staffType(Fraction(0, 1));
         ASSERT_TRUE(st && st->isMelo());
-        st->setMeloScaleDotLabelMode(MeloScaleDotLabelMode::Auto);
+        st->setMeloScaleDotLabelMode(MeloScaleDotLabelMode::Split);
 
         // Widen: push the highest note up two periods so the frame needs
         // a whole middle stave plus a partial edge (patent cut rule).
@@ -1950,13 +1956,8 @@ TEST(MeloStaffTests, scaleDotRightLabelRoomOffReservesPackedNames)
         const auto& view = st->meloFrameView(score, 0, measure->system());
         const StaffType::MeloHeaderGeometry geometry = st->meloHeaderGeometry(sp, score->style().defaultSpatium(), &view,
                                                                               score->staff(0));
-        const bool legible = g > 690.9 && g < 709.1;
-        EXPECT_EQ(st->meloResolvedScaleDotLabelMode(), legible ? MeloScaleDotLabelMode::Left : MeloScaleDotLabelMode::Split);
-        if (legible) {
-            EXPECT_NEAR(geometry.rightLabelBand, 0.0, EPS);
-        } else {
-            EXPECT_GT(geometry.rightLabelBand, 0.25 * sp);
-        }
+        EXPECT_EQ(st->meloScaleDotLabelMode(), MeloScaleDotLabelMode::Split);
+        EXPECT_GT(geometry.rightLabelBand, 0.25 * sp);
         EXPECT_NEAR(geometry.headerWidth, 0.3 * sp + geometry.clefRx + 2.0 * geometry.indicatorW + geometry.leftLabelBand
                     + geometry.rightLabelBand + geometry.braceWidth, EPS) << "at " << g;
         const HeadPaint head = paintHead(score, lines);
@@ -2221,7 +2222,7 @@ TEST(MeloStaffTests, fullScaleDotNamesFollowVisibleOccurrences)
         ASSERT_TRUE(controller.beginPreview());
         ASSERT_TRUE(controller.preview(generator));
         for (MeloScaleDotLabelMode mode : { MeloScaleDotLabelMode::Left, MeloScaleDotLabelMode::Split,
-                                            MeloScaleDotLabelMode::Auto, MeloScaleDotLabelMode::None }) {
+                                            MeloScaleDotLabelMode::None }) {
             for (staff_idx_t i = 0; i < score->nstaves(); ++i) {
                 score->staff(i)->staffType(Fraction(0, 1))->setMeloScaleDotLabelMode(mode);
             }
@@ -2284,7 +2285,7 @@ TEST(MeloStaffTests, fullScaleDotLabelInkDoesNotOverlap)
         melo::TuningController controller(score, 0);
         ASSERT_TRUE(controller.beginPreview());
         ASSERT_TRUE(controller.preview(generator));
-        for (auto mode : { MeloScaleDotLabelMode::Left, MeloScaleDotLabelMode::Split, MeloScaleDotLabelMode::Auto }) {
+        for (auto mode : { MeloScaleDotLabelMode::Left, MeloScaleDotLabelMode::Split }) {
             st->setMeloScaleDotLabelMode(mode);
             score->doLayout();
             const auto paint = paintHead(score, score->firstMeasure()->staffLines(0));

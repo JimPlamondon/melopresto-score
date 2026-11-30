@@ -2978,7 +2978,7 @@ void TWrite::write(const StaffType* item, XmlWriter& xml, WriteContext& ctx)
         if (item->meloJiLines()) {
             xml.tag("meloJiLines", item->meloJiLines());
         }
-        if (item->meloScaleDotLabelMode() != MeloScaleDotLabelMode::Auto) {
+        if (item->meloScaleDotLabelMode() != MeloScaleDotLabelMode::Split) {
             const char* mode = item->meloScaleDotLabelMode() == MeloScaleDotLabelMode::None ? "none"
                                : item->meloScaleDotLabelMode() == MeloScaleDotLabelMode::Left ? "left"
                                : "split";

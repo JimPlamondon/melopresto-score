@@ -150,12 +150,10 @@ enum class ParenthesizeTiedFret : unsigned char {
 
 // MeloStaff scale-dot label display mode (owner epiphany 2026-08-15):
 // presentation-only, fork-owned — never part of the Kernel state.
-// Auto resolves to Left strictly inside the Kernel's label-legibility
-// range and Split at or outside it; the RESOLVED value is never
-// serialized.
+// Double-column (Split) is the default. Explicit column choices remain
+// unchanged when tuning changes.
 enum class MeloScaleDotLabelMode : unsigned char {
-    Auto = 0,
-    None,
+    None = 1,
     Left,
     Split,
 };
@@ -265,7 +263,6 @@ public:
     // EXPERIMENTAL (owner request 2026-08-14, not locked in): draw the
     // Just Intonation diatonic scaffold instead of the mid-period line.
     MeloScaleDotLabelMode meloScaleDotLabelMode() const { return m_meloScaleDotLabelMode; }
-    MeloScaleDotLabelMode meloResolvedScaleDotLabelMode() const;
     struct MeloFrameView;   // Milestone 8 (defined below)
     // The ONE shared header-geometry calculation (labels FINAL §5.4.4):
     // layout, drawing, and every system's margin reservation all read
@@ -559,7 +556,7 @@ private:
     // Derived on load; copied with a span and swapped by extent undo commands.
     // The first note replaces its empty centre anchor, rather than widening it.
     bool m_meloExtentIsEmptyDefault = true;
-    MeloScaleDotLabelMode m_meloScaleDotLabelMode = MeloScaleDotLabelMode::Auto;
+    MeloScaleDotLabelMode m_meloScaleDotLabelMode = MeloScaleDotLabelMode::Split;
     MeloElideOctaves m_meloElideOctaves = MeloElideOctaves::Auto;
     String m_meloRatioLineExtentJson;
     // Derived cache of the room right of the scale dots, keyed by everything

@@ -3316,7 +3316,7 @@ void TDraw::draw(const StaffLines* item, Painter* painter, const PaintOptions& o
             // left, sharp side right with a semi-transparent white
             // backing that dims but never erases the lines beneath.
             {
-                const MeloScaleDotLabelMode labelMode = meloSt->meloResolvedScaleDotLabelMode();
+                const MeloScaleDotLabelMode labelMode = meloSt->meloScaleDotLabelMode();
                 std::vector<melo::LabeledDotStack> labelStacks;
                 // Current-key label "[PitchN]" beside the tonic indicator's
                 // row (owner spec 2026-08-17) — Kernel-derived; drawn even

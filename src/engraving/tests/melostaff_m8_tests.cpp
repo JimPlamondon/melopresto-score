@@ -1321,6 +1321,8 @@ TEST_F(Engraving_MeloStaffM8BandElisionTests, fixedRatioEdgeKeepsSoDotAndLabelAn
     ASSERT_TRUE(score);
     StaffType* type = mutSt(score);
     ASSERT_TRUE(type && type->isMelo());
+    // This geometry assertion exercises the explicit single-column layout.
+    type->setMeloScaleDotLabelMode(MeloScaleDotLabelMode::Left);
     type->setMeloStateJson(test::canonicalRequest(
                                u"{\"schema\":\"melostaff-v3\",\"scale\":[\"M2\",\"m2\",\"M2\",\"M2\",\"M2\",\"m2\",\"M2\"],"
                                u"\"collection_rotation\":0,\"mode_rotation\":0,\"generator_cents\":700.0,"

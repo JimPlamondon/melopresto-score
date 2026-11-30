@@ -854,7 +854,7 @@ TEST_F(MeloUiModelTests, SpelledPitchGlyphsAlignWithTextAndMergedChangeLabelsFit
     muse::draw::Font textFont(u"Edwin", muse::draw::Font::Type::Text);
     textFont.setPointSizeF(9.0);
     muse::draw::FontMetrics metrics(textFont);
-    for (const auto& text : { u"B♯3: Do Di", u"D♭4: La", u"F𝄪4: La", u"B𝄫3: La" }) {
+    for (const auto& text : { u"B♯3 Do Di", u"D♭4 La", u"F𝄪4 La", u"B𝄫3 La" }) {
         const auto layout = melo::pitchLabelLayout(text, textFont, font);
         const auto glyph = font->bbox(layout.parts.accidental, layout.accidentalMag)
                            .translated(muse::PointF(layout.accidentalX, layout.accidentalY));
@@ -878,7 +878,7 @@ TEST_F(MeloUiModelTests, SpelledPitchGlyphsAlignWithTextAndMergedChangeLabelsFit
     const auto geometry = melo::changeTerrainGeometry(type, score->firstMeasure()->spatium(), score->style().defaultSpatium(), indicator);
     melo::TonicPitchLabel pitch;
     ASSERT_TRUE(melo::tonicPitchLabel(editor.destinationState, pitch));
-    muse::String text = pitch.label + u": ";
+    muse::String text = pitch.label + u" ";
     for (const auto& member : indicator.dotStacks.front().members) {
         text += member.label + u" ";
     }
@@ -1203,7 +1203,7 @@ TEST_F(MeloUiModelTests, PaintedKeyChangePitchMatchingHeaderRejectsDoubleClickAn
                 const auto& state = drawing->states.at(data.state);
                 for (const auto& text : data.texts) {
                     paintedTexts << text.text.toQString();
-                    if (!text.text.startsWith(target.label + u":")) {
+                    if (!text.text.startsWith(target.label + u" ")) {
                         continue;
                     }
                     const auto ink = melo::pitchLabelLayout(target.label, state.font, score->engravingFont()).bounds;
@@ -1626,15 +1626,15 @@ TEST_F(MeloUiModelTests, StaffPresentationIsUndoableAndPreservesMusicalState) {
     ASSERT_TRUE(model.settings()["available"].toBool());
     auto before = score->staff(0)->staffType(Fraction(0, 1))->meloStateJson();
     int undo = score->undoStack()->size();
-    model.setStaffOption("labels", 3);
+    model.setStaffOption("labels", 2);
     EXPECT_EQ(score->undoStack()->size(), undo + 1);
-    EXPECT_EQ(score->staff(0)->staffType(Fraction(0, 1))->meloScaleDotLabelMode(), MeloScaleDotLabelMode::Split);
+    EXPECT_EQ(score->staff(0)->staffType(Fraction(0, 1))->meloScaleDotLabelMode(), MeloScaleDotLabelMode::Left);
     EXPECT_EQ(score->staff(0)->staffType(Fraction(0, 1))->meloStateJson(), before);
-    model.setStaffOption("labels", 3);
+    model.setStaffOption("labels", 2);
     EXPECT_EQ(score->undoStack()->size(), undo + 1);
     score->undoRedo(true, nullptr);
     model.loadProperties();
-    EXPECT_EQ(model.settings()["labels"].toInt(), 0);
+    EXPECT_EQ(model.settings()["labels"].toInt(), 3);
 }
 TEST_F(MeloUiModelTests, ScaleDotRightLabelRoomIsAnUndoableStaffOption) {
     selectMeasure(0);
@@ -1739,7 +1739,7 @@ TEST_F(MeloUiModelTests, SelectionRefreshClearsOldFeedbackAndChangesTheTarget) {
     model.context.set(global);
     model.loadProperties();
     auto first = model.settings()["target"].toString();
-    model.setStaffOption("labels", 3);
+    model.setStaffOption("labels", 2);
     EXPECT_FALSE(model.status().isEmpty());
     selectMeasure(4);
     model.loadProperties();

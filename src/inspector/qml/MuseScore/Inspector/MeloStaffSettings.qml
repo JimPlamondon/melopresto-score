@@ -116,8 +116,8 @@ InspectorSectionView {
         StyledDropdown {
             width: parent.width
             visible: more.expanded
-            model: [ { text: qsTrc("inspector", "Automatic"), value: 0 }, { text: qsTrc("inspector", "None"), value: 1 }, { text: qsTrc("inspector", "Left"), value: 2 }, { text: qsTrc("inspector", "Split"), value: 3 } ]
-            currentIndex: root.model.settings.labels ?? 0
+            model: [ { text: qsTrc("inspector", "Double-column"), value: 3 }, { text: qsTrc("inspector", "Single-column"), value: 2 }, { text: qsTrc("inspector", "None"), value: 1 } ]
+            currentIndex: indexOfValue(root.model.settings.labels ?? 3)
             navigation.panel: root.navigationPanel
             navigation.row: root.navigationRow(9)
             navigation.accessible.name: qsTrc("inspector", "Scale-dot labels")
