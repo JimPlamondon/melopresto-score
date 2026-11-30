@@ -33,6 +33,7 @@
 #include "engraving/dom/arpeggio.h"
 #include "engraving/dom/accidental.h"
 #include "engraving/dom/breath.h"
+#include "engraving/dom/barline.h"
 #include "engraving/dom/dynamic.h"
 #include "engraving/dom/fermata.h"
 #include "engraving/dom/figuredbass.h"
@@ -2318,7 +2319,17 @@ libmei::Measure Convert::measureToMEI(const engraving::Measure* measure, int& me
     }
 
     // @right
-    meiMeasure.SetRight(Convert::barlineToMEI(measure->endBarLineType()));
+    auto barlineType = measure->endBarLineType();
+    const auto* barline = measure->endBarLine();
+    // A MeloPresto staff's page width can change when full note names need
+    // more room. Do not turn the resulting courtesy double barline into an
+    // authored musical fact in MEI. Explicit barlines and repeat/end marks
+    // retain their identity.
+    if (barlineType == engraving::BarLineType::DOUBLE && barline && barline->generated()
+        && barline->staff() && barline->staff()->staffType(measure->tick())->isMelo()) {
+        barlineType = engraving::BarLineType::NORMAL;
+    }
+    meiMeasure.SetRight(Convert::barlineToMEI(barlineType));
 
     // update the flag for the next measure
     wasPreviousIrregular = (measure->irregular());
