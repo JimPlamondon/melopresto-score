@@ -1115,6 +1115,90 @@ TEST(MeloStaffTests, defaultScaleDotLabelsUseBothColumnsAtTwelveEdo)
     delete score;
 }
 
+TEST(MeloStaffTests, tonicPitchIndicatorsOpposeTheirScaleDotLabels)
+{
+    for (int rotation = 0; rotation < 7; ++rotation) {
+        for (const auto mode : { MeloScaleDotLabelMode::Split, MeloScaleDotLabelMode::Left }) {
+            for (double generator : { G12, G7, 719.0, G5 }) {
+                SCOPED_TRACE(::testing::Message() << rotation << " mode " << int(mode) << " tuning " << generator);
+                Score* score = ScoreRW::readScore(u"melostaff_data/collision.mscx");
+                ASSERT_TRUE(score);
+                StaffType* st = score->staff(0)->staffType(Fraction(0, 1));
+                st->setMeloStateJson(meloState(generator, rotation));
+                st->setMeloScaleDotLabelMode(mode);
+                st->setMeloScaleDotRightLabelRoom(true);
+                score->doLayout();
+                const StaffLines* lines = score->firstMeasure()->staffLines(0);
+                const HeadPaint head = paintHead(score, lines);
+                // Do, Re, Fa and So names are left; Mi, La and Ti are right.
+                const bool nameLeft = mode == MeloScaleDotLabelMode::Left
+                                      || rotation == 0 || rotation == 1 || rotation == 3 || rotation == 4;
+                const bool crowded = mode == MeloScaleDotLabelMode::Split && generator >= 719.0
+                                     && (rotation == 0 || rotation == 2 || rotation == 3 || rotation == 6);
+                const bool pitchRight = crowded ? !nameLeft : nameLeft;
+                ASSERT_FALSE(lines->meloHeaderPitchTargets().empty());
+                for (const auto& target : lines->meloHeaderPitchTargets()) {
+                    EXPECT_FALSE(target.label.contains(u":"));
+                    if (pitchRight) {
+                        EXPECT_GT(target.ink.left(), head.dotColumnRight);
+                        EXPECT_LT(target.ink.right(), head.clef.left()) << "pitch indicator clears the crescent";
+                    } else {
+                        EXPECT_LT(target.ink.right(), head.dotColumnLeft);
+                    }
+                }
+                delete score;
+            }
+        }
+    }
+}
+
+TEST(MeloStaffTests, nearUnisonPitchIndicatorsSitOutsideTheTonicName)
+{
+    Score* score = ScoreRW::readScore(u"melostaff_data/collision.mscx");
+    ASSERT_TRUE(score);
+    const StaffType* st = score->staff(0)->staffType(Fraction(0, 1));
+    const double sp = score->style().spatium();
+    muse::draw::Font font(u"Edwin", muse::draw::Font::Type::Text);
+    font.setPointSizeF(9.0 * sp / score->style().defaultSpatium());
+    for (int rotation : { 0, 2, 3, 6 }) {
+        for (double generator : { 719.0, G5 }) {
+            SCOPED_TRACE(::testing::Message() << rotation << " tuning " << generator);
+            const auto state = meloState(generator, rotation);
+            melo::TonicPitchLabel tonic;
+            ASSERT_TRUE(melo::tonicPitchLabel(state, tonic));
+            std::vector<melo::LabeledDotStack> rows;
+            ASSERT_TRUE(melo::scaleDotLabels(state, u"melo-canonical-solfa", rows, -100.0, 2500.0));
+            bool checked = false;
+            for (const auto& row : rows) {
+                for (const auto& member : row.members) {
+                    if (member.nGen != tonic.nGen) {
+                        continue;
+                    }
+                    const auto labels = melo::staffLabelText(state, rows, row, MeloScaleDotLabelMode::Split, tonic.nGen,
+                                                             tonic.label, st->lineDistance().val() * sp
+                                                             / StaffType::MELO_CENTS_PER_LINE_DISTANCE, 0.15 * sp,
+                                                             font, score->engravingFont());
+                    if (rotation == 2 || rotation == 6) {
+                        EXPECT_TRUE(labels.pitchRight);
+                        EXPECT_EQ(labels.right, member.label + u" " + tonic.label);
+                        EXPECT_GT(labels.pitchOffset, 0.0);
+                        const auto full = melo::pitchLabelLayout(labels.right, font, score->engravingFont());
+                        const auto pitch = melo::pitchLabelLayout(tonic.label, font, score->engravingFont());
+                        EXPECT_LE(labels.pitchOffset + pitch.inkBounds.right(), full.inkBounds.right() + 0.01);
+                    } else {
+                        EXPECT_FALSE(labels.pitchRight);
+                        EXPECT_EQ(labels.left, tonic.label + u" " + member.label);
+                        EXPECT_EQ(labels.pitchOffset, 0.0);
+                    }
+                    checked = true;
+                }
+            }
+            EXPECT_TRUE(checked);
+        }
+    }
+    delete score;
+}
+
 // Phase 4: ONE shared header-geometry calculation feeds layout, draw,
 // and margin reservation. None reserves no label bands; Left reserves
 // a left band only; Split reserves both; every band is positive when
@@ -1130,17 +1214,16 @@ TEST(MeloStaffTests, scaleDotLabelHeaderGeometryIsSharedAndModeAware)
 
     st->setMeloScaleDotLabelMode(MeloScaleDotLabelMode::None);
     auto none = st->meloHeaderGeometry(sp, sp);
-    // The recovered owner correction places the current-key label inside
-    // the crescent, without a label band that would move the dot stack.
+    // Hiding note names still reserves space for the visible tonic pitch.
     EXPECT_GT(none.keyLabelAdvance, 0.0);
     EXPECT_EQ(none.leftLabelBand, 0.0);
-    EXPECT_EQ(none.rightLabelBand, 0.0);
+    EXPECT_GT(none.rightLabelBand, 0.0);
     EXPECT_GT(none.headerWidth, 0.0);
 
     st->setMeloScaleDotLabelMode(MeloScaleDotLabelMode::Left);
     auto left = st->meloHeaderGeometry(sp, sp);
     EXPECT_GT(left.leftLabelBand, 0.0);
-    EXPECT_EQ(left.rightLabelBand, 0.0);
+    EXPECT_GT(left.rightLabelBand, 0.0);
     EXPECT_GT(left.headerWidth, none.headerWidth);
 
     st->setMeloScaleDotLabelMode(MeloScaleDotLabelMode::Split);
@@ -1250,10 +1333,10 @@ TEST(MeloStaffTests, labelsEnabledControllerSweepHasNoStaleLabels)
                 const auto geom = st->meloHeaderGeometry(score->style().spatium(),
                                                          score->style().defaultSpatium());
                 if (resolved == MeloScaleDotLabelMode::None) {
-                    ASSERT_EQ(geom.leftLabelBand + geom.rightLabelBand, 0.0);
+                    ASSERT_GT(geom.leftLabelBand + geom.rightLabelBand, 0.0);
                 } else if (resolved == MeloScaleDotLabelMode::Left) {
                     ASSERT_GT(geom.leftLabelBand, 0.0);
-                    ASSERT_EQ(geom.rightLabelBand, 0.0);
+                    ASSERT_GT(geom.rightLabelBand, 0.0);
                 } else {
                     ASSERT_GT(geom.leftLabelBand + geom.rightLabelBand, 0.0);
                 }
@@ -2047,7 +2130,7 @@ TEST(MeloStaffTests, scaleDotRightLabelRoomKeepsRightHandNamesOffTheCrescentClef
             EXPECT_LT(text.ink.right(), head.clef.left()) << text.text.toStdString() << " at " << g;
         }
         EXPECT_TRUE(sawMi) << "Mi is written on the right at " << g;
-        EXPECT_TRUE(sawPitchName) << "the Do tonic's pitch name is written on the right at " << g;
+        EXPECT_EQ(sawPitchName, g != G5) << "near unison, Do's pitch sits outside its left-hand name";
         if (g == G5) {
             EXPECT_TRUE(sawTi) << "Ti joins Do's row at 720 cents";
         }

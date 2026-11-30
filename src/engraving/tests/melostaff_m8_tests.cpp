@@ -1387,16 +1387,10 @@ TEST_F(Engraving_MeloStaffM8BandElisionTests, fixedRatioEdgeKeepsSoDotAndLabelAn
         = type->meloHeaderGeometry(lines->spatium(), score->style().defaultSpatium(), &view);
     const double clefRight = lines->pos().x() - 0.3 * lines->spatium();
     const double clefLeft = clefRight - geometry.clefRx;
-    EXPECT_NEAR(geometry.rightLabelBand, 0.0, 1e-6)
-        << "the tonic pitch label must not displace the scale-dot stack";
-    const double dotCenterX = clefLeft - geometry.rightLabelBand
-                              - 2.0 * geometry.indicatorW + geometry.indicatorW;
-    EXPECT_NEAR(dotCenterX, clefLeft - geometry.indicatorW, 1e-6)
-        << "the scale-dot stack moved away from its established clef geometry";
-    EXPECT_GT(tonicPitchX, dotCenterX)
-        << "the tonic pitch label must sit to the right of Do's scale dot";
-    EXPECT_GT(tonicPitchX, clefLeft)
-        << "the tonic pitch label must nestle inside the crescent's horizontal span";
+    EXPECT_GT(geometry.rightLabelBand, 0.0) << "reserve the tonic pitch outside the clef";
+    const double dotCenterX = clefLeft - geometry.rightLabelBand - geometry.indicatorW;
+    EXPECT_GT(tonicPitchX, dotCenterX) << "the pitch is opposite Do's left-hand note label";
+    EXPECT_LT(tonicPitchRight, clefLeft) << "the pitch clears the crescent";
     EXPECT_LT(tonicPitchRight, clefRight)
         << "the tonic pitch label must fit before the crescent's Do-line point";
     delete score;
@@ -2048,11 +2042,11 @@ TEST_F(Engraving_MeloStaffM8BandElisionTests, emptyHalfStaffHeadersUseTonicSpeci
                     } else if (text.text.startsWith(view.bands.front().tonicLabel)) {
                         EXPECT_FALSE(text.text.contains(u":"));
                         ++staffLabels;
-                        if (i == 2 || i == 3) {
-                            EXPECT_GT(text.rect.left(), dotCenterX) << "Do staff " << i;
+                        if (i < 8) {
+                            EXPECT_GT(text.rect.left(), dotCenterX) << "Fa/Do/So/Re staff " << i;
                         } else {
-                            EXPECT_LT(text.rect.right(), dotCenterX) << "non-Do staff " << i;
-                            EXPECT_GT(geometry.leftLabelBand, geometry.keyLabelAdvance);
+                            EXPECT_LT(text.rect.right(), dotCenterX) << "La/Mi/Ti staff " << i;
+                            EXPECT_GT(geometry.leftLabelBand, 0.0);
                         }
                     }
                 }

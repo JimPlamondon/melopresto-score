@@ -23,7 +23,28 @@ namespace muse::draw {
 class Painter;
 }
 
+namespace mu::engraving {
+enum class MeloScaleDotLabelMode : unsigned char;
+}
+
 namespace mu::engraving::melo {
+struct LabeledDotStack;
+struct StaffLabelText {
+    muse::String left;
+    muse::String right;
+    bool pitchRight = false;
+    double pitchOffset = 0.0;
+};
+
+// Compose label columns and place the tonic pitch opposite its name, or
+// outside its own name when another visible label crowds that opposite lane.
+StaffLabelText staffLabelText(const muse::String& state, const std::vector<LabeledDotStack>& stacks, const LabeledDotStack& row,
+                              MeloScaleDotLabelMode mode, int tonicGen, const muse::String& pitch, double unitsPerCent, double clearance,
+                              const muse::draw::Font& font, const IEngravingFontPtr& engravingFont);
+SymId scaleDotSymbol(const muse::String& state, int generator);
+bool scaleDotStackIntersects(const muse::String& state, const std::vector<int>& generators, double cents, double lower, double upper,
+                             double unitsPerCent, const IEngravingFontPtr& font);
+
 struct PitchLabelParts {
     muse::String beforeAccidental;
     muse::String afterAccidental;
