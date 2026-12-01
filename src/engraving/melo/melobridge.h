@@ -41,6 +41,10 @@ bool relativeKeyEditor(const muse::String& source, const muse::String& destinati
 /// Bridge availability: the linked C ABI answers version 1.
 bool available();
 
+/// Stateful native Score input operations use the same versioned Kernel
+/// request seam. The caller supplies an entire envelope and reads its result.
+muse::String nativeScoreRequest(const muse::String& envelope);
+
 /// One note-name set a score may use: a Kernel note-label pack's id and the
 /// display name the pack gives itself (bridge ops `note_label_pack_ids` and
 /// `note_label_pack_display_name`; owner answer 1a, 2026-11-27).

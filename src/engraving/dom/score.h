@@ -201,6 +201,12 @@ struct MidiInputEvent {
     int pitch = 0;
     bool chord = false;
     int velocity = 0;
+    bool native = false;
+    uint64_t nativeGeneration = 0;
+    uint16_t nativeVoice = 0;
+    int nPer = 0;
+    int nGen = 0;
+    Fraction nativeOnsetTick;
 };
 
 struct Position {
@@ -568,6 +574,8 @@ public:
 
     Note* addPitch(NoteVal&, bool addFlag, InputState* externalInputState = nullptr);
     Note* addMidiPitch(int pitch, bool addFlag, bool allowTransposition);
+    Note* addNativePitch(int nPer, int nGen, bool addFlag);
+    bool releaseNativePitch(uint64_t generation, uint16_t voice);
     Note* addNote(Chord*, const NoteVal& noteVal, bool forceAccidental = false, const std::set<SymId>& articulationIds = {},
                   InputState* externalInputState = nullptr);
 
@@ -1177,6 +1185,7 @@ private:
 
     Note* addPitchToChord(NoteVal&, Chord* chord, InputState* externalInputState = nullptr, bool forceAccidental = false);
     Note* addTiedMidiPitch(int pitch, bool addFlag, Chord* prevChord, bool allowTransposition);
+    Note* addTiedNativePitch(int nPer, int nGen, bool addFlag, Chord* prevChord);
     Note* addNoteToTiedChord(Chord*, const NoteVal& noteVal, bool forceAccidental = false, const std::set<SymId>& articulationIds = {});
 
     FBox* findFretBox() const;

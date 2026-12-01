@@ -3085,7 +3085,7 @@ const muse::ui::ToolConfig& NotationUiActions::defaultNoteInputBarConfig()
             { "note-input-by-duration", true },
             { "note-input-rhythm", false },
             { "note-input-repitch", false },
-            { "note-input-realtime-auto", false },
+            { "note-input-realtime-auto", true },
             { "note-input-realtime-manual", false },
             { "note-input-timewise", false },
             { "", true },

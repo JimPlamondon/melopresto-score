@@ -22,6 +22,8 @@
 #include "notationmidiinput.h"
 
 #include <QGuiApplication>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/segment.h"
@@ -29,6 +31,8 @@
 #include "engraving/dom/score.h"
 #include "engraving/dom/note.h"
 #include "engraving/dom/factory.h"
+#include "engraving/dom/staff.h"
+#include "engraving/melo/melobridge.h"
 
 #include "notationtypes.h"
 
@@ -77,6 +81,9 @@ NotationMidiInput::NotationMidiInput(IGetScore* getScore, INotationInteractionPt
 
 void NotationMidiInput::onMidiEventReceived(const muse::midi::Event& event)
 {
+    if (m_nativeScore) {
+        return;
+    }
     if (event.isChannelVoice20()) {
         auto events = event.toMIDI10();
         for (auto& midi10event : events) {
@@ -100,6 +107,160 @@ void NotationMidiInput::onMidiEventReceived(const muse::midi::Event& event)
             m_processTimer.start(PROCESS_INTERVAL);
         }
     }
+}
+
+bool NotationMidiInput::nativeContextValid(muse::String& error) const
+{
+    const auto* sc = score();
+    if (!sc || sc != m_nativeScore || !isRealtime() || !isNoteInputMode() || !sc->inputState().isValid()
+        || int(sc->inputState().staffIdx()) != m_nativeStaffIdx || int(sc->inputState().track()) != m_nativeTrack) {
+        error = u"Native note entry stopped because the score, staff, or input mode changed.";
+        return false;
+    }
+    const auto* staff = sc->staff(sc->inputState().staffIdx());
+    if (!staff || !staff->meloTuningTrajectories().empty()
+        || staff->meloStateAt(sc->inputState().tick()) != m_nativeStaffState) {
+        error = u"Native note entry stopped because the selected MeloPresto staff state changed.";
+        return false;
+    }
+    return true;
+}
+
+bool NotationMidiInput::nativeMidiInputContextValid(muse::String& error) const
+{
+    return nativeContextValid(error);
+}
+
+bool NotationMidiInput::prepareNativeMidiInput(const muse::String& snapshotJson, uint64_t generation, muse::String& error)
+{
+    resetNativeMidiInput(generation);
+    m_eventsQueue.clear();
+    m_processTimer.stop();
+    auto* sc = score();
+    if (!sc || !configuration()->isMidiInputEnabled() || !isNoteInputMode() || !isRealtime() || !sc->inputState().isValid()) {
+        error = u"Select real-time note entry on a MeloPresto staff before connecting Jammer.";
+        return false;
+    }
+    const auto& input = sc->inputState();
+    auto* staff = sc->staff(input.staffIdx());
+    if (!staff || !staff->staffType(input.tick())->isMelo() || !staff->meloTuningTrajectories().empty()) {
+        error = u"The selected staff needs a fixed MeloPresto state for native entry.";
+        return false;
+    }
+    if (!sc->activeMidiPitches().empty()) {
+        error = u"Release the current MIDI notes before starting native entry.";
+        return false;
+    }
+    const muse::String state = staff->meloStateAt(input.tick());
+    const muse::String request = muse::String(u"{\"abi\":2,\"op\":\"native_score_match_staff\",\"snapshot\":%1,\"state\":%2}")
+                                 .arg(snapshotJson).arg(state);
+    const auto replyBytes = mu::engraving::melo::nativeScoreRequest(request).toUtf8();
+    const QJsonObject reply = QJsonDocument::fromJson(QByteArray(replyBytes.constChar(), replyBytes.size())).object();
+    if (!reply.value("ok").toBool()) {
+        error = muse::String::fromUtf8(reply.value("error").toString().toUtf8().constData());
+        return false;
+    }
+    m_nativeGeneration = generation;
+    m_nativeScore = sc;
+    m_nativeStaffIdx = int(input.staffIdx());
+    m_nativeTrack = int(input.track());
+    m_nativeStaffState = state;
+    return true;
+}
+
+void NotationMidiInput::resetNativeMidiInput(uint64_t generation)
+{
+    if (m_nativeScore && score() == m_nativeScore) {
+        auto& active = m_nativeScore->activeMidiPitches();
+        active.remove_if([](const mu::engraving::MidiInputEvent& event) { return event.native; });
+        if (!m_nativePlayingNotes.empty() && m_nativeScore->inputState().segment()) {
+            for (const auto& [voice, value] : m_nativePlayingNotes) {
+                playbackController()->playNotes({ value }, m_nativeScore->inputState().staffIdx(),
+                                                m_nativeScore->inputState().segment(), makeNoteOffParams());
+            }
+        } else if (!m_nativePlayingNotes.empty()) {
+            playbackController()->reset();
+        }
+        m_realtimeTimer.stop();
+        m_extendNoteTimer.stop();
+        m_allowRealtimeRests = false;
+    } else if (!m_nativePlayingNotes.empty()) {
+        playbackController()->reset();
+    }
+    m_nativePlayingNotes.clear();
+    m_nativeScore = nullptr;
+    m_nativeStaffState.clear();
+    m_nativeGeneration = generation;
+    ++m_gridGeneration;
+}
+
+bool NotationMidiInput::onNativeMidiEvent(const NativeMidiNoteEvent& event, muse::String& error)
+{
+    if (event.generation != m_nativeGeneration) {
+        error = u"Native note belongs to an earlier connection.";
+        return false;
+    }
+    if (!nativeContextValid(error)) {
+        resetNativeMidiInput(event.generation);
+        return false;
+    }
+    auto* sc = m_nativeScore;
+    auto& active = sc->activeMidiPitches();
+    if (event.kind == NativeMidiNoteEvent::Kind::NoteOff) {
+        const bool hasVoice = std::any_of(active.begin(), active.end(), [&event](const mu::engraving::MidiInputEvent& value) {
+            return value.native && value.nativeGeneration == event.generation && value.nativeVoice == event.voice;
+        });
+        if (!hasVoice) {
+            error = u"Native note release has no active voice.";
+            return false;
+        }
+        auto playing = m_nativePlayingNotes.find(event.voice);
+        if (playing != m_nativePlayingNotes.end()) {
+            playbackController()->playNotes({ playing->second }, sc->inputState().staffIdx(),
+                                            sc->inputState().segment(), makeNoteOffParams());
+            m_nativePlayingNotes.erase(playing);
+        }
+        m_undoStack->prepareChanges(muse::TranslatableString("undoableAction", "Release native note"));
+        sc->releaseNativePitch(event.generation, event.voice);
+        m_undoStack->commitChanges();
+        return true;
+    }
+    if (m_nativePlayingNotes.count(event.voice) || std::any_of(active.begin(), active.end(), [&event](const auto& value) {
+        return !value.native || (value.nPer == event.nPer && value.nGen == event.nGen);
+    })) {
+        error = u"Native note overlaps an active voice or the same lattice position.";
+        return false;
+    }
+    const bool chord = !active.empty();
+    m_undoStack->prepareChanges(muse::TranslatableString("undoableAction", "Enter native note"));
+    Note* note = sc->addNativePitch(event.nPer, event.nGen, chord);
+    m_undoStack->commitChanges();
+    if (!note) {
+        error = u"The selected MeloPresto staff refused this lattice note.";
+        return false;
+    }
+    mu::engraving::MidiInputEvent held;
+    held.native = true;
+    held.nativeGeneration = event.generation;
+    held.nativeVoice = event.voice;
+    held.nPer = event.nPer;
+    held.nGen = event.nGen;
+    held.nativeOnsetTick = note->tick();
+    held.pitch = note->pitch();
+    active.push_back(held);
+    m_nativeStaffState = sc->staff(sc->inputState().staffIdx())->meloStateAt(sc->inputState().tick());
+    m_nativePlayingNotes[event.voice] = note->noteVal();
+    if (sc->inputState().cr()) {
+        m_notationInteraction->showItem(sc->inputState().cr());
+    }
+    playbackController()->playElements({ note }, makeNoteOnParams(true), true);
+    m_notesReceivedChannel.send({ note });
+    if (!chord && !m_realtimeTimer.isActive() && isRealtimeAuto()) {
+        m_extendNoteTimer.start(configuration()->delayBetweenNotesInRealTimeModeMilliseconds());
+        enableMetronome();
+        doRealtimeAdvance();
+    }
+    return true;
 }
 
 muse::async::Channel<std::vector<const Note*> > NotationMidiInput::notesReceived() const
@@ -497,6 +658,11 @@ void NotationMidiInput::stopRealtime()
 
 void NotationMidiInput::doRealtimeAdvance()
 {
+    muse::String nativeError;
+    if (m_nativeScore && !nativeContextValid(nativeError)) {
+        resetNativeMidiInput(m_nativeGeneration);
+        return;
+    }
     if (!isRealtime() || !isNoteInputMode() || (!m_allowRealtimeRests && m_getScore->score()->activeMidiPitches().empty())) {
         if (m_realtimeTimer.isActive()) {
             stopRealtime();
@@ -511,7 +677,15 @@ void NotationMidiInput::doRealtimeAdvance()
     const mu::engraving::InputState& is = m_getScore->score()->inputState();
     playbackController()->playMetronome(is.tick().ticks());
 
-    QTimer::singleShot(100, Qt::PreciseTimer, [this]() {
+    const auto* scheduledScore = score();
+    const auto scheduledTick = is.tick();
+    const uint64_t scheduledGeneration = m_gridGeneration;
+    QTimer::singleShot(100, Qt::PreciseTimer, &m_processTimer, [this, scheduledScore, scheduledTick, scheduledGeneration]() {
+        muse::String error;
+        if (scheduledGeneration != m_gridGeneration || score() != scheduledScore || !isRealtime() || !isNoteInputMode()
+            || score()->inputState().tick() != scheduledTick || (m_nativeScore && !nativeContextValid(error))) {
+            return;
+        }
         m_undoStack->prepareChanges(muse::TranslatableString("undoableAction", "Realtime advance"));
         m_getScore->score()->realtimeAdvance(configuration()->midiUseWrittenPitch().val);
         m_undoStack->commitChanges();
@@ -519,8 +693,10 @@ void NotationMidiInput::doRealtimeAdvance()
 
     if (isRealtimeManual()) {
         int metronomeDuration = 500;
-        QTimer::singleShot(metronomeDuration, Qt::PreciseTimer, [this]() {
-            disableMetronome();
+        QTimer::singleShot(metronomeDuration, Qt::PreciseTimer, &m_processTimer, [this, scheduledGeneration]() {
+            if (scheduledGeneration == m_gridGeneration) {
+                disableMetronome();
+            }
         });
     }
 }

@@ -22,7 +22,9 @@
 
 #pragma once
 
+#include <cstdint>
 #include "async/channel.h"
+#include "types/string.h"
 
 #include "notationtypes.h"
 
@@ -31,6 +33,16 @@ struct Event;
 }
 
 namespace mu::notation {
+struct NativeMidiNoteEvent {
+    enum class Kind {
+        NoteOn, NoteOff
+    } kind = Kind::NoteOff;
+    uint64_t generation = 0;
+    uint16_t voice = 0;
+    int nPer = 0;
+    int nGen = 0;
+};
+
 class INotationMidiInput
 {
 public:
@@ -40,6 +52,10 @@ public:
     virtual muse::async::Channel<std::vector<const Note*> > notesReceived() const = 0;
 
     virtual void onRealtimeAdvance() = 0;
+    virtual bool prepareNativeMidiInput(const muse::String& snapshotJson, uint64_t generation, muse::String& error) = 0;
+    virtual bool onNativeMidiEvent(const NativeMidiNoteEvent& event, muse::String& error) = 0;
+    virtual bool nativeMidiInputContextValid(muse::String& error) const = 0;
+    virtual void resetNativeMidiInput(uint64_t generation) = 0;
 };
 
 using INotationMidiInputPtr = std::shared_ptr<INotationMidiInput>;

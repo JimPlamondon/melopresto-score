@@ -277,6 +277,146 @@ TEST(MeloLatticeConformanceTests, TiedChordAcceptsDistinctLatticePositionAtCoinc
     delete s;
 }
 
+TEST(MeloLatticeConformanceTests, NativeRealtimeContinuationUsesCoordinatesForCoincidentNotes)
+{
+    auto* score = ScoreRW::readScore(u"melostaff_data/melo-template.mscx");
+    ASSERT_TRUE(score);
+    auto& input = score->inputState();
+    input.setTrack(0);
+    input.setSegment(score->firstSegment(SegmentType::ChordRest));
+    input.setDuration(TDuration(DurationType::V_QUARTER));
+    input.setNoteEntryMode(true);
+    input.setNoteEntryMethod(NoteEntryMethod::REALTIME_MANUAL);
+    score->startCmd(muse::TranslatableString::untranslatable("native coincident entry"));
+    Note* first = score->addNativePitch(0, 0, false);
+    ASSERT_TRUE(first);
+    Note* second = score->addNativePitch(-7, 12, true);
+    score->endCmd();
+    ASSERT_TRUE(second);
+    ASSERT_EQ(second->pitch(), first->pitch());
+    ASSERT_EQ(second->chord(), first->chord());
+    ASSERT_EQ(first->chord()->notes().size(), 2u);
+    MidiInputEvent a;
+    a.native = true;
+    a.nativeGeneration = 1;
+    a.nativeVoice = 1;
+    a.nPer = 0;
+    a.nGen = 0;
+    MidiInputEvent b = a;
+    b.nativeVoice = 2;
+    b.nPer = -7;
+    b.nGen = 12;
+    score->activeMidiPitches().push_back(a);
+    score->activeMidiPitches().push_back(b);
+    score->startCmd(muse::TranslatableString::untranslatable("native grid"));
+    score->realtimeAdvance(false);
+    score->endCmd();
+    const Chord* continued = toChord(input.cr());
+    ASSERT_TRUE(continued);
+    ASSERT_EQ(continued->notes().size(), 2u);
+    for (Note* note : continued->notes()) {
+        ASSERT_TRUE(note->tieBack()) << "untied (" << note->meloNPer() << "," << note->meloNGen() << ")";
+        EXPECT_EQ(note->meloNPer(), note->tieBack()->startNote()->meloNPer());
+        EXPECT_EQ(note->meloNGen(), note->tieBack()->startNote()->meloNGen());
+    }
+    score->startCmd(muse::TranslatableString::untranslatable("new native attack over held notes"));
+    Note* newAttack = score->addNativePitch(0, 1, true);
+    score->endCmd();
+    ASSERT_TRUE(newAttack);
+    EXPECT_EQ(first->chord()->notes().size(), 2u);
+    EXPECT_EQ(newAttack->chord(), continued);
+    score->startCmd(muse::TranslatableString::untranslatable("release one native voice"));
+    ASSERT_TRUE(score->releaseNativePitch(1, 1));
+    score->endCmd();
+    EXPECT_EQ(score->activeMidiPitches().size(), 1u);
+    EXPECT_FALSE(score->releaseNativePitch(1, 1));
+    score->startCmd(muse::TranslatableString::untranslatable("native held grid"));
+    score->realtimeAdvance(false);
+    score->endCmd();
+    const Chord* held = toChord(input.cr());
+    ASSERT_TRUE(held);
+    ASSERT_EQ(held->notes().size(), 1u);
+    EXPECT_EQ(held->notes().front()->meloNPer(), -7);
+    EXPECT_EQ(held->notes().front()->meloNGen(), 12);
+    const Measure* firstMeasure = first->chord()->measure();
+    int advances = 0;
+    while (input.segment()->measure() == firstMeasure && advances++ < 8) {
+        score->startCmd(muse::TranslatableString::untranslatable("held native barline"));
+        score->realtimeAdvance(false);
+        score->endCmd();
+    }
+    ASSERT_LT(advances, 8);
+    const Chord* overBarline = toChord(input.cr());
+    ASSERT_TRUE(overBarline);
+    ASSERT_EQ(overBarline->notes().size(), 1u);
+    EXPECT_EQ(overBarline->notes().front()->meloNPer(), -7);
+    EXPECT_EQ(overBarline->notes().front()->meloNGen(), 12);
+    EXPECT_TRUE(overBarline->notes().front()->tieBack());
+    score->startCmd(muse::TranslatableString::untranslatable("hold native note past barline"));
+    score->realtimeAdvance(false);
+    score->endCmd();
+    score->startCmd(muse::TranslatableString::untranslatable("release native barline hold"));
+    ASSERT_TRUE(score->releaseNativePitch(1, 2));
+    score->endCmd();
+    EXPECT_TRUE(score->activeMidiPitches().empty());
+    const auto releasedNotes = notes(score);
+    EXPECT_TRUE(std::any_of(releasedNotes.begin(), releasedNotes.end(), [](const Note* note) {
+        return note->meloNPer() == -7 && note->meloNGen() == 12 && note->tick() >= Fraction(3, 4);
+    }));
+    const size_t finishedNotes = notes(score).size();
+    score->undoStack()->undo(nullptr);
+    EXPECT_GT(notes(score).size(), finishedNotes);
+    score->undoStack()->redo(nullptr);
+    EXPECT_EQ(notes(score).size(), finishedNotes);
+    QTemporaryDir directory;
+    ASSERT_TRUE(directory.isValid());
+    const String path = String::fromQString(directory.path() + "/native-realtime.mscx");
+    ASSERT_TRUE(ScoreRW::saveScore(score, path));
+    auto* reopened = ScoreRW::readScore(path, true);
+    ASSERT_TRUE(reopened);
+    const auto reopenedNotes = notes(reopened);
+    EXPECT_EQ(reopenedNotes.size(), finishedNotes);
+    EXPECT_TRUE(std::any_of(reopenedNotes.begin(), reopenedNotes.end(), [](const Note* note) {
+        return note->meloNPer() == -7 && note->meloNGen() == 12 && note->tieBack()
+               && note->tick() >= Fraction(1, 1);
+    }));
+    delete reopened;
+    delete score;
+}
+
+TEST(MeloLatticeConformanceTests, NativeShortTapSurvivesReleaseBeforeFirstGrid)
+{
+    auto* score = ScoreRW::readScore(u"melostaff_data/melo-template.mscx");
+    ASSERT_TRUE(score);
+    auto& input = score->inputState();
+    input.setTrack(0);
+    input.setSegment(score->firstSegment(SegmentType::ChordRest));
+    input.setDuration(TDuration(DurationType::V_QUARTER));
+    input.setNoteEntryMode(true);
+    input.setNoteEntryMethod(NoteEntryMethod::REALTIME_MANUAL);
+    score->startCmd(muse::TranslatableString::untranslatable("native short tap"));
+    Note* attack = score->addNativePitch(0, 0, false);
+    score->endCmd();
+    ASSERT_TRUE(attack);
+    MidiInputEvent held;
+    held.native = true;
+    held.nativeGeneration = 1;
+    held.nativeVoice = 1;
+    held.nPer = 0;
+    held.nGen = 0;
+    held.nativeOnsetTick = attack->tick();
+    score->activeMidiPitches().push_back(held);
+    score->startCmd(muse::TranslatableString::untranslatable("release native short tap"));
+    ASSERT_TRUE(score->releaseNativePitch(1, 1));
+    score->endCmd();
+    const auto written = notes(score);
+    ASSERT_EQ(written.size(), 1u);
+    EXPECT_EQ(written.front()->meloNPer(), 0);
+    EXPECT_EQ(written.front()->meloNGen(), 0);
+    EXPECT_TRUE(score->activeMidiPitches().empty());
+    delete score;
+}
+
 TEST(MeloLatticeConformanceTests, TiedChordNoncoincidentControl) {
     auto* s = ScoreRW::readScore(u"melostaff_data/m9-dense-voices.mscx");
     ASSERT_TRUE(s);

@@ -53,6 +53,10 @@ public:
     muse::async::Channel<std::vector<const Note*> > notesReceived() const override;
 
     void onRealtimeAdvance() override;
+    bool prepareNativeMidiInput(const muse::String& snapshotJson, uint64_t generation, muse::String& error) override;
+    bool onNativeMidiEvent(const NativeMidiNoteEvent& event, muse::String& error) override;
+    bool nativeMidiInputContextValid(muse::String& error) const override;
+    void resetNativeMidiInput(uint64_t generation) override;
 
 private:
     mu::engraving::Score* score() const;
@@ -85,6 +89,7 @@ private:
     bool isInputByDuration() const;
 
     bool isNoteInputMode() const;
+    bool nativeContextValid(muse::String& error) const;
 
     IGetScore* m_getScore = nullptr;
     INotationInteractionPtr m_notationInteraction;
@@ -107,6 +112,13 @@ private:
     };
 
     std::map<int, PlayingNote> m_playingNotes;
+    uint64_t m_nativeGeneration = 0;
+    uint64_t m_gridGeneration = 0;
+    mu::engraving::Score* m_nativeScore = nullptr;
+    int m_nativeStaffIdx = -1;
+    int m_nativeTrack = -1;
+    muse::String m_nativeStaffState;
+    std::map<uint16_t, NoteVal> m_nativePlayingNotes;
 };
 }
 

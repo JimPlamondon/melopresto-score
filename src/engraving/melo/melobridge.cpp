@@ -32,6 +32,11 @@ static String callBridge(const String& envelope)
     return out;
 }
 
+String nativeScoreRequest(const String& envelope)
+{
+    return callBridge(envelope);
+}
+
 static bool okResult(const String& response, JsonValue& result)
 {
     std::string err;
