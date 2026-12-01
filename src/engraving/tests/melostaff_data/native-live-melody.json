@@ -1,0 +1,25 @@
+{
+  "schema": "melo-score-live-melody-v1",
+  "title": "Two names, one pitch",
+  "meter": [4, 4],
+  "reference_frequency_hz": 293.6647679174076,
+  "period_cents": 1200.0,
+  "generator_cents": 700.0,
+  "notes": [
+    { "token": 1, "beat": 0, "length": 1, "name": "Re₀", "n_per": 0, "n_gen": 0, "pitch": 62, "tpc": 16 },
+    { "token": 2, "beat": 1, "length": 1, "name": "Mi₀", "n_per": -1, "n_gen": 2, "pitch": 64, "tpc": 18 },
+    { "token": 3, "beat": 2, "length": 1, "name": "Fi₀", "n_per": -2, "n_gen": 4, "pitch": 66, "tpc": 20 },
+    { "token": 4, "beat": 3, "length": 1, "name": "Se₀", "n_per": 5, "n_gen": -8, "pitch": 66, "tpc": 8 },
+    { "token": 5, "beat": 4, "length": 1, "name": "So₀", "n_per": 1, "n_gen": -1, "pitch": 67, "tpc": 15 },
+    { "token": 6, "beat": 5, "length": 1, "name": "La₀", "n_per": 0, "n_gen": 1, "pitch": 69, "tpc": 17 },
+    { "token": 7, "beat": 6, "length": 1, "name": "So₀", "n_per": 1, "n_gen": -1, "pitch": 67, "tpc": 15 },
+    { "token": 8, "beat": 7, "length": 1, "name": "Mi₀", "n_per": -1, "n_gen": 2, "pitch": 64, "tpc": 18 },
+    { "token": 9, "beat": 8, "length": 1, "name": "Di₀", "n_per": -3, "n_gen": 5, "pitch": 61, "tpc": 21 },
+    { "token": 10, "beat": 9, "length": 1, "name": "Ra₀", "n_per": 4, "n_gen": -7, "pitch": 61, "tpc": 9 },
+    { "token": 11, "beat": 10, "length": 2, "name": "Re₀", "n_per": 0, "n_gen": 0, "pitch": 62, "tpc": 16 },
+    { "token": 12, "beat": 12, "length": 1, "name": "Fi₀", "n_per": -2, "n_gen": 4, "pitch": 66, "tpc": 20 },
+    { "token": 13, "beat": 12, "length": 1, "name": "Se₀", "n_per": 5, "n_gen": -8, "pitch": 66, "tpc": 8 },
+    { "token": 14, "beat": 13, "length": 1, "name": "Mi₀", "n_per": -1, "n_gen": 2, "pitch": 64, "tpc": 18 },
+    { "token": 15, "beat": 14, "length": 2, "name": "Re₀", "n_per": 0, "n_gen": 0, "pitch": 62, "tpc": 16 }
+  ]
+}
