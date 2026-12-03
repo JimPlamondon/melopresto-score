@@ -394,8 +394,9 @@ ChordRest* MeiImporter::addChordRest(pugi::xml_node node, Measure* measure, int 
     }
 
     Fraction chordTicks = chordRest->ticks();
-    // For tuplet add the ChordRest to it and adjust the tick advance to the ratio
-    if (m_tuplet) {
+    // A grace belongs to its main chord. Adding it to the metered tuplet
+    // as well changes the length of the group on native save and reopen.
+    if (m_tuplet && !m_readingGraceNotes) {
         m_tuplet->add(chordRest);
         chordRest->setTuplet(m_tuplet);
         // For tuplets the tick advance is adjusted to the ratio
