@@ -62,19 +62,19 @@ struct PitchLabelLayout {
     double accidentalMag = 0.0;
 };
 
-// Typography only: keep each note's vertical alignment and chosen side,
-// placing colliding ink farther outward at unchanged font size.
+// Keep every label on its chosen side and align its ink to one fixed edge.
+// Adjacent labels may overlap vertically; moving them outward would create
+// extra columns and obscure the scale-dot pattern.
 class StaffLabelColumn
 {
 public:
-    StaffLabelColumn(bool left, double clearance)
-        : m_left(left), m_clearance(clearance) {}
+    explicit StaffLabelColumn(bool left)
+        : m_left(left) {}
     muse::PointF place(const PitchLabelLayout& layout, double centroidY);
     double width() const;
 private:
     bool m_left;
-    double m_clearance;
-    std::vector<muse::RectF> m_ink;
+    double m_width = 0.0;
 };
 
 PitchLabelParts pitchLabelParts(const muse::String& text);

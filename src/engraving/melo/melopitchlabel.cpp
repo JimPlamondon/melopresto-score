@@ -148,8 +148,8 @@ StaffLabelText staffLabelText(const muse::String& state, const std::vector<Label
     const auto pitchLayout = pitchLabelLayout(pitch, font, engravingFont);
     const RectF pitchInk = pitchLayout.inkBounds.translated(PointF(0.0, -pitchLayout.bounds.center().y()));
     // The near-unison exception belongs to a visual dot cluster. Ordinary
-    // adjacent rows keep opposite-side pitches; StaffLabelColumn packs their
-    // text outward. Only near-coincident dots require the tonic-side fallback.
+    // adjacent rows keep opposite-side pitches. Only near-coincident dots
+    // require the tonic-side fallback.
     auto dotRange = [&](const LabeledDotStack& stack, bool oppositeOnly) {
         double top = 0.0, bottom = 0.0;
         for (const auto& member : stack.members) {
@@ -203,49 +203,14 @@ StaffLabelText staffLabelText(const muse::String& state, const std::vector<Label
 
 PointF StaffLabelColumn::place(const PitchLabelLayout& layout, double centroidY)
 {
-    PointF origin(m_left ? -layout.inkBounds.right() : -layout.inkBounds.left(),
+    m_width = std::max(m_width, layout.inkBounds.width());
+    return PointF(m_left ? -layout.inkBounds.right() : -layout.inkBounds.left(),
                   centroidY - layout.bounds.center().y());
-    RectF ink = layout.inkBounds.translated(origin);
-    // Moving only outward terminates after passing every earlier rectangle.
-    for (size_t pass = 0; pass <= m_ink.size(); ++pass) {
-        bool moved = false;
-        for (const RectF& prior : m_ink) {
-            if (ink.top() >= prior.bottom() + m_clearance || ink.bottom() + m_clearance <= prior.top()
-                || ink.left() >= prior.right() + m_clearance || ink.right() + m_clearance <= prior.left()) {
-                continue;
-            }
-            const double dx = m_left ? prior.left() - m_clearance - ink.right()
-                              : prior.right() + m_clearance - ink.left();
-            origin.rx() += dx;
-            ink.translate(dx, 0.0);
-            moved = true;
-        }
-        if (!moved) {
-            break;
-        }
-    }
-    m_ink.push_back(ink);
-    return origin;
 }
 
 double StaffLabelColumn::width() const
 {
-    // Reserve the sum of widths in each connected vertical cluster. This
-    // also covers any subset admitted by cropped glyph ink at a frame edge.
-    auto rows = m_ink;
-    std::sort(rows.begin(), rows.end(), [](const RectF& a, const RectF& b) { return a.top() < b.top(); });
-    double widest = 0.0, clusterWidth = 0.0, bottom = 0.0;
-    for (const RectF& ink : rows) {
-        if (clusterWidth > 0.0 && ink.top() < bottom + m_clearance) {
-            clusterWidth += m_clearance + ink.width();
-            bottom = std::max(bottom, ink.bottom());
-        } else {
-            clusterWidth = ink.width();
-            bottom = ink.bottom();
-        }
-        widest = std::max(widest, clusterWidth);
-    }
-    return widest;
+    return m_width;
 }
 
 void drawPitchLabel(Painter* painter, const PointF& baselineOrigin, const Font& textFont,

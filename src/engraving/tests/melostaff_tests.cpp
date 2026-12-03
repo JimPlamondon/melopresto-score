@@ -2018,10 +2018,9 @@ TEST(MeloStaffTests, scaleDotRightLabelRoomDefaultsPersistsAndStaysOutOfKernelSt
     delete score;
 }
 
-// With the optional room off, reserve the actual label typography, including
-// outward packing of overlapping ink. Every part of the header is accounted
-// for; no test may require a label to collide with the clef.
-TEST(MeloStaffTests, scaleDotRightLabelRoomOffReservesPackedNames)
+// With the optional room off, reserve the widest label in each fixed column.
+// Every part of the header is accounted for without colliding with the clef.
+TEST(MeloStaffTests, scaleDotRightLabelRoomOffReservesFixedColumns)
 {
     Score* score = ScoreRW::readScore(u"melostaff_data/scale-dot-label-room.mscx");
     ASSERT_TRUE(score);
@@ -2138,7 +2137,6 @@ TEST(MeloStaffTests, scaleDotRightLabelRoomKeepsRightHandNamesOffTheCrescentClef
     }
 
     // The optional right-side room and dot-to-clef distance remain stable.
-    // The left band must grow when adjacent full-name ink needs two columns.
     const Stand reference = stand(G12, true);
     for (double g : { G31, G7, G5 }) {
         const Stand on = stand(g, true);
@@ -2357,9 +2355,9 @@ TEST(MeloStaffTests, fullScaleDotNamesFollowVisibleOccurrences)
     delete score;
 }
 
-// Preserve note-row centroids and label-side policy without allowing the
-// measured full-name ink of adjacent rows (notably Mi/Fa) to overlap.
-TEST(MeloStaffTests, fullScaleDotLabelInkDoesNotOverlap)
+// Full names retain their chosen sides and a single ink edge per side,
+// including at tunings where adjacent names overlap vertically.
+TEST(MeloStaffTests, fullScaleDotLabelsStayAlignedAcrossTunings)
 {
     Score* score = ScoreRW::readScore(u"melostaff_data/scale-dot-label-room.mscx");
     ASSERT_TRUE(score);
@@ -2373,20 +2371,52 @@ TEST(MeloStaffTests, fullScaleDotLabelInkDoesNotOverlap)
             score->doLayout();
             const auto paint = paintHead(score, score->firstMeasure()->staffLines(0));
             ASSERT_GE(paint.texts.size(), 3u);
-            for (size_t i = 0; i < paint.texts.size(); ++i) {
-                for (size_t j = i + 1; j < paint.texts.size(); ++j) {
-                    EXPECT_FALSE(paint.texts[i].ink.intersects(paint.texts[j].ink))
-                        << paint.texts[i].text.toStdString() << " overlaps " << paint.texts[j].text.toStdString()
-                        << " at " << generator << " mode " << int(mode);
+            double leftEdge = 0.0, rightEdge = 0.0;
+            int leftCount = 0, rightCount = 0;
+            for (const auto& text : paint.texts) {
+                if (text.ink.right() < paint.dotColumnLeft) {
+                    if (leftCount++) {
+                        EXPECT_NEAR(text.ink.right(), leftEdge, EPS) << "at " << generator << " mode " << int(mode);
+                    }
+                    leftEdge = text.ink.right();
+                } else if (text.ink.left() > paint.dotColumnRight) {
+                    if (rightCount++) {
+                        EXPECT_NEAR(text.ink.left(), rightEdge, EPS) << "at " << generator << " mode " << int(mode);
+                    }
+                    rightEdge = text.ink.left();
                 }
             }
+            EXPECT_GE(leftCount, 2);
+            EXPECT_GE(rightCount, mode == MeloScaleDotLabelMode::Split ? 2 : 1);
         }
         controller.cancel();
     }
     delete score;
 }
 
-TEST(MeloStaffTests, fullScaleDotLabelInkStaysSeparateAcrossRegistersAndCollectionChanges)
+TEST(MeloStaffTests, adjacentScaleDotLabelsKeepOneColumnPerSide)
+{
+    melo::PitchLabelLayout wide;
+    wide.bounds = muse::RectF(0.0, -4.0, 12.0, 8.0);
+    wide.inkBounds = wide.bounds;
+    melo::PitchLabelLayout narrow;
+    narrow.bounds = muse::RectF(0.0, -4.0, 6.0, 8.0);
+    narrow.inkBounds = narrow.bounds;
+    for (bool left : { true, false }) {
+        melo::StaffLabelColumn column(left);
+        const auto first = column.place(wide, 0.0);
+        const auto adjacent = column.place(narrow, 3.0);
+        const auto separated = column.place(narrow, 20.0);
+        const double firstEdge = left ? first.x() + wide.inkBounds.right() : first.x() + wide.inkBounds.left();
+        const double adjacentEdge = left ? adjacent.x() + narrow.inkBounds.right() : adjacent.x() + narrow.inkBounds.left();
+        const double separatedEdge = left ? separated.x() + narrow.inkBounds.right() : separated.x() + narrow.inkBounds.left();
+        EXPECT_DOUBLE_EQ(adjacentEdge, firstEdge);
+        EXPECT_DOUBLE_EQ(separatedEdge, firstEdge);
+        EXPECT_DOUBLE_EQ(column.width(), 12.0);
+    }
+}
+
+TEST(MeloStaffTests, fullScaleDotLabelsStayAlignedAcrossRegistersAndCollectionChanges)
 {
     for (const char16_t* fixture : { u"melostaff_data/m9-satb-hymn.mscx", u"melostaff_data/m5-scale.mscx" }) {
         Score* score = ScoreRW::readScore(fixture);
@@ -2399,13 +2429,24 @@ TEST(MeloStaffTests, fullScaleDotLabelInkStaysSeparateAcrossRegistersAndCollecti
             for (Measure* measure = score->firstMeasure(); measure; measure = measure->nextMeasure()) {
                 for (staff_idx_t staff = 0; staff < score->nstaves(); ++staff) {
                     const auto paint = paintHead(score, measure->staffLines(staff));
-                    for (size_t i = 0; i < paint.texts.size(); ++i) {
+                    double leftEdge = 0.0, rightEdge = 0.0;
+                    int leftCount = 0, rightCount = 0;
+                    for (const auto& text : paint.texts) {
                         ++checked;
-                        for (size_t j = i + 1; j < paint.texts.size(); ++j) {
-                            EXPECT_FALSE(paint.texts[i].ink.intersects(paint.texts[j].ink))
-                                << muse::String(fixture).toStdString() << ": " << paint.texts[i].text.toStdString()
-                                << " overlaps " << paint.texts[j].text.toStdString() << " at " << generator;
+                        if (text.ink.right() < paint.dotColumnLeft) {
+                            if (leftCount++) {
+                                EXPECT_NEAR(text.ink.right(), leftEdge, EPS) << muse::String(fixture).toStdString();
+                            }
+                            leftEdge = text.ink.right();
+                        } else if (text.ink.left() > paint.dotColumnRight) {
+                            if (rightCount++) {
+                                EXPECT_NEAR(text.ink.left(), rightEdge, EPS) << muse::String(fixture).toStdString();
+                            }
+                            rightEdge = text.ink.left();
                         }
+                    }
+                    if (paint.dots > 0) {
+                        EXPECT_GT(leftCount + rightCount, 0);
                     }
                 }
             }

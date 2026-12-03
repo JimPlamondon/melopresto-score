@@ -918,7 +918,7 @@ StaffType::MeloHeaderGeometry StaffType::meloHeaderGeometry(double spatium, doub
         // interval pattern is the same, so the label-collision pattern
         // should be the same too; moving Grey labels right emphasised
         // difference). The right band stays zero.
-        melo::StaffLabelColumn changeColumn(true, 0.15 * spatium);
+        melo::StaffLabelColumn changeColumn(true);
         for (const melo::LabeledDotStack& stack : stacks) {
             String text;
             for (const melo::LabeledDotMember& member : stack.members) {
@@ -1005,8 +1005,8 @@ StaffType::MeloHeaderGeometry StaffType::meloHeaderGeometry(double spatium, doub
         rightLabelRoom = m_meloRightLabelRoom;
     }
 
-    melo::StaffLabelColumn leftColumn(true, 0.15 * spatium);
-    melo::StaffLabelColumn rightColumn(false, 0.15 * spatium);
+    melo::StaffLabelColumn leftColumn(true);
+    melo::StaffLabelColumn rightColumn(false);
     for (const melo::LabeledDotStack& stack : stacks) {
         const bool tonicRow = haveKey && std::any_of(stack.members.begin(), stack.members.end(), [&](const auto& member) {
             return member.nGen == key.nGen;

@@ -183,7 +183,7 @@ StaffType::MeloHeaderGeometry changeTerrainGeometry(const StaffType* staffType, 
         std::vector<LabeledDotStack> fullRows;
         if (scaleDotLabels(staffType->meloStateJson(), noteLabelPack(staffType->score()), fullRows,
                            staffType->meloFrameBottomCents() - 100.0, staffType->meloFrameTopCents() + 100.0)) {
-            StaffLabelColumn column(true, 0.15 * spatium);
+            StaffLabelColumn column(true);
             for (const auto& row : fullRows) {
                 String text;
                 for (const auto& member : row.members) {
