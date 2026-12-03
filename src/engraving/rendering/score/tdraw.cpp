@@ -2902,8 +2902,8 @@ void TDraw::drawMeloChangeTerrain(const StaffLines* item, Painter* painter, cons
                 return {};
             };
 
-            melo::StaffLabelColumn changeColumn(true, 0.15 * _spatium);
-            melo::StaffLabelColumn rightChangeColumn(false, 0.15 * _spatium);
+            melo::StaffLabelColumn changeColumn(true);
+            melo::StaffLabelColumn rightChangeColumn(false);
             auto drawChangePitch = [&](const String& text, double cy) {
                 const auto layout = melo::pitchLabelLayout(text, labelFont, font);
                 painter->setPen(Pen(item->curColor(opt)));
@@ -3319,8 +3319,8 @@ void TDraw::draw(const StaffLines* item, Painter* painter, const PaintOptions& o
                     const double inset = 0.15 * _spatium;
                     const double dotColLeft = dotCenterX - indicatorW;
                     const double dotColRight = dotCenterX + indicatorW;
-                    melo::StaffLabelColumn leftColumn(true, inset);
-                    melo::StaffLabelColumn rightColumn(false, inset);
+                    melo::StaffLabelColumn leftColumn(true);
+                    melo::StaffLabelColumn rightColumn(false);
                     for (const StaffType::MeloFrameBand& band : view.bands) {
                         std::vector<double> drawnLabelStacks;
                         // The current-key label's row and text: the band's lowest
