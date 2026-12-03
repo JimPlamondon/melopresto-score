@@ -926,6 +926,9 @@ TEST_F(Mei_Tests, readsVersesOnChordAndMemberNote)
     Segment* first = score->firstSegment(SegmentType::ChordRest);
     ASSERT_TRUE(first && first->element(0) && first->element(0)->isChord());
     EXPECT_EQ(toChord(first->element(0))->lyrics().size(), 2u);
+    EXPECT_FALSE(toChord(first->element(0))->downNote()->play());
+    EXPECT_TRUE(toChord(first->element(0))->downNote()->isSmall());
+    EXPECT_TRUE(toChord(first->element(0))->upNote()->play());
     Segment* second = first->next1(SegmentType::ChordRest);
     ASSERT_TRUE(second && second->element(0) && second->element(0)->isChord());
     EXPECT_EQ(toChord(second->element(0))->lyrics().size(), 1u);

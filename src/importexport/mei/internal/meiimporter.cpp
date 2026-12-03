@@ -2178,6 +2178,12 @@ bool MeiImporter::readNote(pugi::xml_node noteNode, Measure* measure, int track,
     }
 
     Note* note = Factory::createNote(chord);
+    if (meiNote.HasCue() && meiNote.GetCue() == libmei::BOOLEAN_true) {
+        note->setSmall(true);
+    }
+    if (meiNote.HasType() && Convert::hasTypeValue(meiNote.GetType(), "mscore-no-play")) {
+        note->setPlay(false);
+    }
     Convert::colorFromMEI(note, meiNote);
     this->readXmlId(note, meiNote.m_xmlId);
     if (!meiNote.m_xmlId.empty()) {
