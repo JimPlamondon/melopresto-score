@@ -793,6 +793,15 @@ void StaffType::setMeloStateJson(const String& s)
     }
 }
 
+// A wide melody can have no valid binary tonic-ambit classification.
+// Request centered frame geometry from the Kernel for display only. Keep
+// the authored analysis absent and pass the entire slice and extent as usual.
+static muse::String frameAmbit(const StaffType* type)
+{
+    const auto& token = type->meloTonicAmbit();
+    return token.isEmpty() ? muse::String(u"tonic-centered") : token;
+}
+
 //---------------------------------------------------------
 //   meloWidestRightHeaderText
 //    The width of the widest text the system head writes on the right
@@ -1154,7 +1163,7 @@ void StaffType::meloEnsureSectionFrame(const Score* score, staff_idx_t staffIdx)
         }
     }
     melody += u"]}";
-    const muse::String token = meloTonicAmbit();
+    const muse::String token = frameAmbit(this);
     // Owner rule 2026-08-19 (7b): the change indicator drawn against this
     // staff type's frame (its own section start) is part of the derivation
     // input — when no Do-line keeps it on the staff, the frame is re-derived
@@ -1181,9 +1190,7 @@ void StaffType::meloEnsureSectionFrame(const Score* score, staff_idx_t staffIdx)
         // successful frame: on failure the cache holds an empty frame
         // and a diagnostic is emitted; nothing is synthesized fork-side.
         std::vector<MeloSegment> cached;
-        if (token.isEmpty()) {
-            LOGE() << mu::engraving::melo::diagnostic::staffFrameMissingAmbit << staffIdx;
-        } else {
+        {
             std::vector<melo::StaveSegment> segments;
             if (melo::frameForMelody(meloStateJson(), melody, token, segments, {}, m_meloRatioLineExtentJson,
                                      !m_meloExtentIsEmptyDefault)) {
@@ -1443,7 +1450,7 @@ const StaffType::MeloFrameView& StaffType::meloWholeFrameView(const Score* score
         // A tuned tonic dot may sit just outside its fixed ratio boundary;
         // selecting an interior row here would incorrectly pick the next octave.
         melo::FrameBands metadata;
-        if (melo::frameBandsForMelody(meloStateJson(), u"{\"notes\":[]}", meloTonicAmbit(), false, 1,
+        if (melo::frameBandsForMelody(meloStateJson(), u"{\"notes\":[]}", frameAmbit(this), false, 1,
                                       metadata, { band.lowerCents, band.upperCents }, m_meloRatioLineExtentJson,
                                       !m_meloExtentIsEmptyDefault) && metadata.bands.size() == 1) {
             const auto& kernelBand = metadata.bands.front();
@@ -1616,9 +1623,8 @@ const StaffType::MeloFrameView& StaffType::meloSystemUnionFrameView(const Score*
                              const std::vector<double>& extra, melo::FrameAlignmentSection& section) -> bool {
         const bool hasNotes = slice != u"{\"notes\":[]}";
         std::vector<melo::StaveSegment> segments;
-        if (type->meloTonicAmbit().isEmpty()
-            || !melo::frameForMelody(state, slice, type->meloTonicAmbit(), segments, extra,
-                                     type->m_meloRatioLineExtentJson, hasNotes)) {
+        if (!melo::frameForMelody(state, slice, frameAmbit(type), segments, extra,
+                                  type->m_meloRatioLineExtentJson, hasNotes)) {
             return false;
         }
         section.stateJson = state;
@@ -1800,7 +1806,7 @@ const StaffType::MeloFrameView& StaffType::meloSectionFrameView(const Score* sco
         return found->second;
     }
     const muse::String melody = meloCollectSystemMelody(system, staffIdx, this);
-    const muse::String token = meloTonicAmbit();
+    const muse::String token = frameAmbit(this);
     // Owner rule 2026-08-19 (7b): the change indicator drawn against this
     // staff type's frame is part of the derivation input (see the whole-
     // piece derivation); it only matters on the system that draws it.
@@ -1899,9 +1905,7 @@ const StaffType::MeloFrameView& StaffType::meloSectionFrameView(const Score* sco
         }
         return true;
     };
-    if (token.isEmpty()) {
-        LOGE() << mu::engraving::melo::diagnostic::staffBandsMissingAmbit << staffIdx;
-    } else if (deriveBands({}, view)) {
+    if (deriveBands({}, view)) {
         if (hasIndicator && meloPeriodCents() > 0.0) {
             melo::PeriodicOrigins origins;
             const std::vector<double> extra = melo::periodicOrigins(meloStateJson(), origins)

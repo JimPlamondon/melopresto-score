@@ -82,6 +82,7 @@
 #include "thirdparty/libmei/midi.h"
 
 #include "pugixml.hpp"
+#include "engraving/melo/melochange.h"
 #include "engraving/melo/melostrings.h"
 
 using namespace muse;
@@ -196,6 +197,10 @@ bool MeiImporter::read(const muse::io::path_t& path)
         if (!success) {
             Convert::logs.push_back(m_melo.error());
             LOGE() << m_melo.error();
+        } else {
+            // Use the same complete-score extent fit as native and MusicXML
+            // loading before the first render or export of an imported MEI.
+            mu::engraving::melo::reconcileExtents(m_score);
         }
     }
 
@@ -1926,6 +1931,7 @@ bool MeiImporter::readChord(pugi::xml_node chordNode, Measure* measure, int trac
     Chord* chord = toChord(addChordRest(chordNode, measure, track, meiChord, ticks, false));
     this->readStemsAtt(chord, meiChord);
     this->readArtics(chordNode, chord);
+    this->readVerses(chordNode, chord);
 
     if (!m_tremoloId.empty()) {
         if (isNode(chordNode.parent(), u"fTrem")) {
@@ -2336,7 +2342,9 @@ bool MeiImporter::readVerses(pugi::xml_node parentNode, Chord* chord)
 
     bool success = true;
 
-    pugi::xpath_node_set elements = parentNode.select_nodes("./verse");
+    // Score writes verses on the chord. Other MEI producers put them
+    // on a member note. Both belong to the same vocal attack.
+    pugi::xpath_node_set elements = parentNode.select_nodes("./verse | ./note/verse");
     for (pugi::xpath_node xpathNode : elements) {
         success = success && this->readVerse(xpathNode.node(), chord);
     }
