@@ -48,6 +48,7 @@
 #include "engraving/dom/stafftype.h"
 #include "engraving/melo/melotuningcontroller.h"
 #include "engraving/melo/melochangecontroller.h"
+#include "engraving/melo/melochange.h"
 #include "engraving/melo/melobridge.h"
 
 #include "modularity/ioc.h"
@@ -865,6 +866,28 @@ TEST_F(Mei_Tests, missingStateIsExplainedAndDoesNotLeakIntoTheNextFileError)
     muse::Ret missing = reader.read(nullptr, directory.filePath("does-not-exist.mei"));
     EXPECT_FALSE(missing);
     EXPECT_EQ(missing.text().find("required state record is missing"), std::string::npos);
+}
+
+TEST_F(Mei_Tests, extentsAreAlreadyFittedBeforeFirstNativeSave)
+{
+    QFile source(QString::fromUtf8(iex_mei_tests_DATA_ROOT) + "/data/melo/v5/melo-synthetic.mei");
+    ASSERT_TRUE(source.open(QIODevice::ReadOnly));
+    QByteArray xml = source.readAll();
+    const QByteArray original = "upper-n-gen=\"4\" upper-n-per=\"-1\"";
+    ASSERT_TRUE(xml.contains(original));
+    xml.replace(original, "upper-n-gen=\"4\" upper-n-per=\"2\"");
+    QTemporaryDir directory;
+    QFile output(directory.filePath("wide-extent.mei"));
+    ASSERT_TRUE(output.open(QIODevice::WriteOnly));
+    output.write(xml);
+    output.close();
+    auto import = [](MasterScore* score, const muse::io::path_t& input) {
+        MeiReader reader(nullptr);
+        return reader.import(score, input);
+    };
+    std::unique_ptr<MasterScore> score(ScoreRW::readScore(String::fromQString(output.fileName()), true, import));
+    ASSERT_TRUE(score);
+    EXPECT_EQ(melo::reconcileExtents(score.get()), 0);
 }
 
 TEST_F(Mei_Tests, unclassifiedMelodyHasVisibleStaffWithoutInventingAnalysis)

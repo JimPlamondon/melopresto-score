@@ -82,6 +82,7 @@
 #include "thirdparty/libmei/midi.h"
 
 #include "pugixml.hpp"
+#include "engraving/melo/melochange.h"
 #include "engraving/melo/melostrings.h"
 
 using namespace muse;
@@ -196,6 +197,10 @@ bool MeiImporter::read(const muse::io::path_t& path)
         if (!success) {
             Convert::logs.push_back(m_melo.error());
             LOGE() << m_melo.error();
+        } else {
+            // Use the same complete-score extent fit as native and MusicXML
+            // loading before the first render or export of an imported MEI.
+            mu::engraving::melo::reconcileExtents(m_score);
         }
     }
 
