@@ -867,6 +867,22 @@ TEST_F(Mei_Tests, missingStateIsExplainedAndDoesNotLeakIntoTheNextFileError)
     EXPECT_EQ(missing.text().find("required state record is missing"), std::string::npos);
 }
 
+TEST_F(Mei_Tests, readsVersesOnChordAndMemberNote)
+{
+    auto import = [](MasterScore* score, const muse::io::path_t& input) {
+        MeiReader reader(nullptr);
+        return reader.import(score, input);
+    };
+    std::unique_ptr<MasterScore> score(ScoreRW::readScore(MEI_DIR + u"chord-verses.mei", false, import));
+    ASSERT_TRUE(score);
+    Segment* first = score->firstSegment(SegmentType::ChordRest);
+    ASSERT_TRUE(first && first->element(0) && first->element(0)->isChord());
+    EXPECT_EQ(toChord(first->element(0))->lyrics().size(), 2u);
+    Segment* second = first->next1(SegmentType::ChordRest);
+    ASSERT_TRUE(second && second->element(0) && second->element(0)->isChord());
+    EXPECT_EQ(toChord(second->element(0))->lyrics().size(), 1u);
+}
+
 TEST_F(Mei_Tests, unrelatedTypeTokenDoesNotClaimTheFileUsesTheProfile)
 {
     QFile source(QString::fromUtf8(iex_mei_tests_DATA_ROOT) + "/data/label-01.mei");

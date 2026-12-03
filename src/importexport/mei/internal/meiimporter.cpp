@@ -1926,6 +1926,7 @@ bool MeiImporter::readChord(pugi::xml_node chordNode, Measure* measure, int trac
     Chord* chord = toChord(addChordRest(chordNode, measure, track, meiChord, ticks, false));
     this->readStemsAtt(chord, meiChord);
     this->readArtics(chordNode, chord);
+    this->readVerses(chordNode, chord);
 
     if (!m_tremoloId.empty()) {
         if (isNode(chordNode.parent(), u"fTrem")) {
@@ -2336,7 +2337,9 @@ bool MeiImporter::readVerses(pugi::xml_node parentNode, Chord* chord)
 
     bool success = true;
 
-    pugi::xpath_node_set elements = parentNode.select_nodes("./verse");
+    // Score writes verses on the chord. Other MEI producers put them
+    // on a member note. Both belong to the same vocal attack.
+    pugi::xpath_node_set elements = parentNode.select_nodes("./verse | ./note/verse");
     for (pugi::xpath_node xpathNode : elements) {
         success = success && this->readVerse(xpathNode.node(), chord);
     }
