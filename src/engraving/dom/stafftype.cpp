@@ -20,6 +20,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "melo/meloframepass.h"
 #include "stafftype.h"
 
 #include "draw/fontmetrics.h"
@@ -885,6 +886,14 @@ StaffType::MeloHeaderGeometry StaffType::meloHeaderGeometry(double spatium, doub
     // Match every displayed occurrence, including ink admitted at cropped edges.
     const double labelLower = (view ? view->bottomCents() : meloFrameBottomCents()) - 100.0;
     const double labelUpper = (view ? view->topCents() : meloFrameTopCents()) + 100.0;
+    auto* pass = !view && !staff ? MeloFramePass::forScore(m_score) : nullptr;
+    MeloFramePass::TerrainKey terrainKey { this, spatium, defaultSpatium, labelLower, labelUpper, m_meloStateJson };
+    if (pass) {
+        auto cached = pass->terrain.find(terrainKey);
+        if (cached != pass->terrain.end()) {
+            return cached->second;
+        }
+    }
     const bool haveLabels = melo::scaleDotLabels(m_meloStateJson, packId, stacks, labelLower, labelUpper);
     // Only painted dot rows can crowd the opposite-side pitch indicator.
     if (view) {
@@ -1043,6 +1052,9 @@ StaffType::MeloHeaderGeometry StaffType::meloHeaderGeometry(double spatium, doub
     }
     g.rightLabelBand = std::max(g.rightLabelBand, rightLabelRoom);
     g.headerWidth += g.leftLabelBand + g.rightLabelBand + g.braceWidth;
+    if (pass) {
+        pass->terrain.emplace(terrainKey, g);
+    }
     return g;
 }
 
@@ -1068,6 +1080,13 @@ static std::vector<const StaffType*> meloSectionTypes(const Score* score, staff_
     if (!staff) {
         return types;
     }
+    auto* pass = system ? nullptr : MeloFramePass::forScore(score);
+    if (pass) {
+        auto it = pass->types.find(staffIdx);
+        if (it != pass->types.end()) {
+            return it->second;
+        }
+    }
     auto add = [&](const StaffType* type) {
         if (type && type->isMelo() && std::find(types.begin(), types.end(), type) == types.end()) {
             types.push_back(type);
@@ -1082,12 +1101,19 @@ static std::vector<const StaffType*> meloSectionTypes(const Score* score, staff_
             add(staff->staffType(change->tick()));
         }
     }
+    if (pass) {
+        pass->types.emplace(staffIdx, types);
+    }
     return types;
 }
 
 void StaffType::meloEnsureFrame(const Score* score, staff_idx_t staffIdx) const
 {
     if (!isMelo() || !score || (m_meloFrameFrozen && !m_meloFrameSegments.empty())) {
+        return;
+    }
+    auto* pass = MeloFramePass::forScore(score);
+    if (pass && !pass->whole.emplace(staffIdx, this).second) {
         return;
     }
     const auto types = meloSectionTypes(score, staffIdx);
@@ -1137,6 +1163,10 @@ void StaffType::meloEnsureSectionFrame(const Score* score, staff_idx_t staffIdx)
     // meloSetFrameFrozen); the dragged note may draw past the frozen
     // edge as transient feedback, and the drop re-derives once.
     if (m_meloFrameFrozen && !m_meloFrameSegments.empty()) {
+        return;
+    }
+    auto* pass = MeloFramePass::forScore(score);
+    if (pass && !pass->sections.emplace(staffIdx, this).second) {
         return;
     }
     muse::String melody = u"{\"notes\":[";
@@ -1603,7 +1633,9 @@ const StaffType::MeloFrameView& StaffType::meloSystemUnionFrameView(const Score*
     }
     const String rangeKey = String(u"union:%1-%2").arg(fm->tick().ticks()).arg(lm->endTick().ticks());
     auto found = m_meloFrameViews.find(rangeKey);
-    if (m_meloFrameFrozen && found != m_meloFrameViews.end()) {
+    auto* pass = MeloFramePass::forScore(score);
+    const auto membership = std::make_tuple(this, staffIdx, system, rangeKey);
+    if (found != m_meloFrameViews.end() && (m_meloFrameFrozen || (pass && pass->systems.count(membership)))) {
         return found->second;
     }
     // Owner decision 2026-09-14 (S3): a section contributes only the rows its
@@ -1696,6 +1728,9 @@ const StaffType::MeloFrameView& StaffType::meloSystemUnionFrameView(const Score*
         key += u"|";
     }
     if (found != m_meloFrameViews.end() && found->second.key == key) {
+        if (pass) {
+            pass->systems.insert(membership);
+        }
         return found->second;
     }
     auto alignFor = [&](const StaffType* type, MeloFrameView& into) -> bool {
@@ -1778,6 +1813,9 @@ const StaffType::MeloFrameView& StaffType::meloSystemUnionFrameView(const Score*
     // An empty union (no derivable section frame) is "no frame", exactly as
     // the whole-piece path reports it: never an empty banded view.
     view.banded = !view.bands.empty();
+    if (pass) {
+        pass->systems.insert(membership);
+    }
     return m_meloFrameViews[rangeKey] = view;
 }
 
