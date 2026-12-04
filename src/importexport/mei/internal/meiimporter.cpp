@@ -1185,6 +1185,7 @@ bool MeiImporter::readPgHead(pugi::xml_node pgHeadNode)
     bool warning;
 
     VBox* vBox = nullptr;
+    bool separateNext = false;
 
     // first level MEI /rend are positioning <rend> elements, which are ignored since positioning is based on
     // second level MEI /rend @label based on text styles ("title", "subtitle", "composer", etc).
@@ -1208,6 +1209,15 @@ bool MeiImporter::readPgHead(pugi::xml_node pgHeadNode)
             this->addLog("text label", rendNode);
         }
 
+        // The subtitle and credits have fixed offsets within the title frame.
+        // Give a multiline heading its own frame so the next line stays clear.
+        const bool multiline = lines.size() > 1
+                               && (textStyle == TextStyleType::TITLE || textStyle == TextStyleType::SUBTITLE);
+        if (vBox && (separateNext || multiline)) {
+            m_score->measures()->append(vBox);
+            vBox = nullptr;
+        }
+        separateNext = multiline;
         if (!vBox) {
             vBox = Factory::createTitleVBox(m_score->dummy()->system());
         }

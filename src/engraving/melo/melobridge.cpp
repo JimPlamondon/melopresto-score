@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <map>
+#include <set>
 #include <tuple>
 
 #include "serialization/json.h"
@@ -24,6 +25,25 @@ using namespace muse;
 namespace mu::engraving::melo {
 static String callBridge(const String& envelope)
 {
+    // These queries depend entirely on the request. Repeated note drawing
+    // shares many identical requests across a page. Bound storage per thread.
+    static thread_local std::map<String, String> replies;
+    static thread_local size_t units = 0;
+    static const String prefix = u"{\"abi\":2,\"op\":\"";
+    static const std::set<String> pure {
+        u"notehead_class", u"note_cents_above_extent_lower", u"note_sounding_pitch",
+        u"reframe_note", u"fit_extent", u"frame_for_melody", u"frame_bands_for_melody",
+        u"align_section_frames", u"scale_dots", u"scale_dot_labels", u"staff_metrics",
+        u"tonic_cents_above_do", u"tonic_pitch_label", u"periodic_origins", u"ji_lines"
+    };
+    const bool eligible = envelope.size() <= 16384 && envelope.startsWith(prefix)
+                          && pure.count(envelope.mid(prefix.size(), envelope.indexOf(u'"', prefix.size()) - prefix.size()));
+    if (eligible) {
+        auto it = replies.find(envelope);
+        if (it != replies.end()) {
+            return it->second;
+        }
+    }
     ByteArray utf8 = envelope.toUtf8();
     char* raw = melo_musescore_bridge_request(utf8.constChar());
     if (!raw) {
@@ -31,6 +51,14 @@ static String callBridge(const String& envelope)
     }
     String out = String::fromUtf8(raw);
     melo_musescore_bridge_free(raw);
+    if (eligible && out.size() <= 16384 && out.startsWith(u"{\"ok\":true,")) {
+        if (replies.size() >= 8192 || units >= 4000000) {
+            replies.clear();
+            units = 0;
+        }
+        replies.emplace(envelope, out);
+        units += envelope.size() + out.size();
+    }
     return out;
 }
 

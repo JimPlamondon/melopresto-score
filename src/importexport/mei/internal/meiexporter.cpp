@@ -445,15 +445,26 @@ bool MeiExporter::writePgHead(const VBox* vBox)
 
     std::list<std::pair<libmei::Rend, String> > cells[CellCount];
 
-    // For each text in the frame create an MEI Rend
-    // Convert::textToMEI set the size of the Rend looking at the TextStyleType
-    // It also places them (cell) accordingly
-    for (const EngravingItem* element : vBox->el()) {
-        if (element->isText()) {
+    // A multiline heading can occupy its own opening frame. Include the
+    // following title and credit frames in the same first-page header.
+    for (const VBox* frame = vBox; frame;) {
+        bool multiline = false;
+        for (const EngravingItem* element : frame->el()) {
+            if (!element->isText()) {
+                continue;
+            }
             const Text* text = toText(element);
+            const auto style = text->textStyleType();
+            const bool heading = style == TextStyleType::TITLE || style == TextStyleType::SUBTITLE;
+            if (frame != vBox && !heading && style != TextStyleType::COMPOSER && style != TextStyleType::LYRICIST) {
+                continue;
+            }
             auto [meiRend, cell, rendText] = Convert::textToMEI(text);
+            multiline |= heading && rendText.contains(u'\n');
             cells[cell].push_back(std::make_pair(meiRend, rendText));
         }
+        MeasureBase* next = frame->next();
+        frame = multiline && next && next->isVBox() ? toVBox(next) : nullptr;
     }
 
     // Each cell is now a list of pairs of Rend and the corresponding text content
