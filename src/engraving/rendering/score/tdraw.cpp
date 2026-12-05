@@ -2912,8 +2912,8 @@ void TDraw::drawMeloChangeTerrain(const StaffLines* item, Painter* painter, cons
             };
             // Dots (Kernel notehead classes); ALL labels LEFT of the dots
             // (owner ruling 2026-08-16: the change stack must look like
-            // the header stack — same interval pattern). Crowded names
-            // move outward without changing their vertical alignment.
+            // the header stack — same interval pattern). Names stay
+            // aligned in one column even when they overlap vertically.
             for (const melo::ChangeStack& stack : model.dotStacks) {
                 for (double stackCents : instancesOf(stack.members.front())) {
                     double dx = 0.0;
@@ -3287,8 +3287,8 @@ void TDraw::draw(const StaffLines* item, Painter* painter, const PaintOptions& o
             // member's label in the score's note-name set (owner decision
             // 2026-11-27), Kernel-supplied, centroid-
             // aligned to its dot through the same seam. Left mode: all
-            // names left of the dot column; Split: flat side (nGen<=0)
-            // left, sharp side right with a semi-transparent white
+            // names left of the dot column; Split: the collection center and
+            // flatward names go left, sharpward names right with a translucent white
             // backing that dims but never erases the lines beneath.
             {
                 const MeloScaleDotLabelMode labelMode = meloSt->meloScaleDotLabelMode();
@@ -3319,6 +3319,7 @@ void TDraw::draw(const StaffLines* item, Painter* painter, const PaintOptions& o
                     const double inset = 0.15 * _spatium;
                     const double dotColLeft = dotCenterX - indicatorW;
                     const double dotColRight = dotCenterX + indicatorW;
+                    const melo::StaffLabelSides sides(meloSt->meloStateJson(), labelMode);
                     melo::StaffLabelColumn leftColumn(true);
                     melo::StaffLabelColumn rightColumn(false);
                     for (const StaffType::MeloFrameBand& band : view.bands) {
@@ -3348,7 +3349,7 @@ void TDraw::draw(const StaffLines* item, Painter* painter, const PaintOptions& o
                                 }
                                 drawnLabelStacks.push_back(cents);
                                 const bool pitchRow = haveKeyLabel && std::abs(cents - lowestTonicRow) < epsilon;
-                                const auto labels = melo::staffLabelText(meloSt->meloStateJson(), labelStacks, stack, labelMode,
+                                const auto labels = melo::staffLabelText(meloSt->meloStateJson(), labelStacks, stack, sides,
                                                                          keyLabel.nGen,
                                                                          pitchRow ? keyText : muse::String(),
                                                                          dist / StaffType::MELO_CENTS_PER_LINE_DISTANCE,

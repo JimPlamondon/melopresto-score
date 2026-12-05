@@ -16,6 +16,7 @@
 #include "draw/fontmetrics.h"
 #include "draw/painter.h"
 
+#include "serialization/json.h"
 #include "style/styledef.h"
 
 using namespace muse;
@@ -117,17 +118,28 @@ bool scaleDotStackIntersects(const String& state, const std::vector<int>& genera
            && top <= (cents - lower) * unitsPerCent + 1e-6;
 }
 
+StaffLabelSides::StaffLabelSides(const String& state, MeloScaleDotLabelMode labelMode)
+    : mode(labelMode)
+{
+    const auto request = JsonDocument::fromJson(state.toUtf8()).rootObject();
+    collectionRotation = request.value("configuration").toObject().value("collection_rotation").toInt();
+}
+
+bool StaffLabelSides::onLeft(int generator) const
+{
+    return mode == MeloScaleDotLabelMode::Left || generator <= collectionRotation;
+}
+
 StaffLabelText staffLabelText(const muse::String& state, const std::vector<LabeledDotStack>& stacks, const LabeledDotStack& row,
-                              MeloScaleDotLabelMode mode, int tonicGen, const String& pitch,
+                              const StaffLabelSides& sides, int tonicGen, const String& pitch,
                               double unitsPerCent, double clearance, const Font& font,
                               const IEngravingFontPtr& engravingFont)
 {
-    auto onLeft = [&](int generator) { return mode == MeloScaleDotLabelMode::Left || generator <= 0; };
     auto names = [&](const LabeledDotStack& stack, bool left) {
         String text;
-        if (mode != MeloScaleDotLabelMode::None) {
+        if (sides.mode != MeloScaleDotLabelMode::None) {
             for (const auto& member : stack.members) {
-                if (onLeft(member.nGen) == left) {
+                if (sides.onLeft(member.nGen) == left) {
                     if (!text.isEmpty()) {
                         text += u" ";
                     }
@@ -143,7 +155,7 @@ StaffLabelText staffLabelText(const muse::String& state, const std::vector<Label
     if (pitch.isEmpty()) {
         return result;
     }
-    const bool tonicLeft = onLeft(tonicGen);
+    const bool tonicLeft = sides.onLeft(tonicGen);
     result.pitchRight = tonicLeft;
     const auto pitchLayout = pitchLabelLayout(pitch, font, engravingFont);
     const RectF pitchInk = pitchLayout.inkBounds.translated(PointF(0.0, -pitchLayout.bounds.center().y()));
@@ -153,7 +165,7 @@ StaffLabelText staffLabelText(const muse::String& state, const std::vector<Label
     auto dotRange = [&](const LabeledDotStack& stack, bool oppositeOnly) {
         double top = 0.0, bottom = 0.0;
         for (const auto& member : stack.members) {
-            if (oppositeOnly && onLeft(member.nGen) == tonicLeft) {
+            if (oppositeOnly && sides.onLeft(member.nGen) == tonicLeft) {
                 continue;
             }
             const SymId symbol = scaleDotSymbol(state, member.nGen);

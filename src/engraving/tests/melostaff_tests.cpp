@@ -56,17 +56,18 @@ namespace {
 // The diatonic reference state at a given generator width. Register-4
 // two-period extent, Do-mode unless rotated; matches the Kernel contract
 // fixtures byte-for-byte in the fields that matter.
-muse::String meloState(double generatorCents, int modeRotation = 0)
+muse::String meloState(double generatorCents, int modeRotation = 0, int collectionRotation = 0)
 {
     return test::canonicalRequest(muse::String(
                                       u"{\"schema\":\"melostaff-v3\",\"scale\":[\"M2\",\"m2\",\"M2\",\"M2\",\"M2\",\"m2\",\"M2\"],"
-                                      u"\"collection_rotation\":0,\"mode_rotation\":%1,"
+                                      u"\"collection_rotation\":%3,\"mode_rotation\":%1,"
                                       u"\"generator_cents\":%2,\"period_cents\":1200.0,"
                                       u"\"embedding\":{\"large_steps\":5,\"small_steps\":2},"
                                       u"\"extent\":{\"lower\":{\"nPer\":1,\"nGen\":-2},\"upper\":{\"nPer\":3,\"nGen\":-2}},"
                                       u"\"tonic_ambit\":\"tonic-bounded\"}")
                                   .arg(modeRotation)
-                                  .arg(muse::String::number(generatorCents, 12)));
+                                  .arg(muse::String::number(generatorCents, 12))
+                                  .arg(collectionRotation));
 }
 
 constexpr double G12 = 700.0;
@@ -1115,6 +1116,61 @@ TEST(MeloStaffTests, defaultScaleDotLabelsUseBothColumnsAtTwelveEdo)
     delete score;
 }
 
+TEST(MeloStaffTests, splitLabelsFollowTheCollectionAcrossPlacements)
+{
+    // The same seven positions in the stack of fifths, from flatward to sharpward.
+    struct Placement {
+        int collection;
+        int mode;
+        bool tonicOnLeft;
+        const char16_t* names[7];
+    };
+    const Placement placements[] = {
+        { 0, 0, true, { u"Fa", u"Do", u"So", u"Re", u"La", u"Mi", u"Ti" } },
+        { 0, 5, false, { u"Fa", u"Do", u"So", u"Re", u"La", u"Mi", u"Ti" } },
+        { -3, 0, false, { u"Le", u"Me", u"Te", u"Fa", u"Do", u"So", u"Re" } },
+        { 3, 5, true, { u"Re", u"La", u"Mi", u"Ti", u"Fi", u"Di", u"Si" } }
+    };
+    for (const auto& placement : placements) {
+        SCOPED_TRACE(placement.collection);
+        Score* score = ScoreRW::readScore(u"melostaff_data/collision.mscx");
+        ASSERT_TRUE(score);
+        StaffType* st = score->staff(0)->staffType(Fraction(0, 1));
+        st->setMeloStateJson(meloState(G12, placement.mode, placement.collection));
+        st->setMeloScaleDotRightLabelRoom(true);
+        score->doLayout();
+        const StaffLines* lines = score->firstMeasure()->staffLines(0);
+        const auto head = paintHead(score, lines);
+        for (int i = 0; i < 7; ++i) {
+            const muse::String name(placement.names[i]);
+            bool found = false;
+            for (const auto& label : head.texts) {
+                if (!label.text.startsWith(name)) {
+                    continue;
+                }
+                found = true;
+                if (i < 4) {
+                    EXPECT_LT(label.ink.right(), head.dotColumnLeft) << name.toStdString();
+                } else {
+                    EXPECT_GT(label.ink.left(), head.dotColumnRight) << name.toStdString();
+                    EXPECT_LT(label.ink.right(), head.clef.left());
+                }
+            }
+            EXPECT_TRUE(found) << name.toStdString();
+        }
+        ASSERT_FALSE(lines->meloHeaderPitchTargets().empty());
+        for (const auto& target : lines->meloHeaderPitchTargets()) {
+            if (placement.tonicOnLeft) {
+                EXPECT_GT(target.ink.left(), head.dotColumnRight);
+                EXPECT_LT(target.ink.right(), head.clef.left());
+            } else {
+                EXPECT_LT(target.ink.right(), head.dotColumnLeft);
+            }
+        }
+        delete score;
+    }
+}
+
 TEST(MeloStaffTests, tonicPitchIndicatorsOpposeTheirScaleDotLabels)
 {
     for (int rotation = 0; rotation < 7; ++rotation) {
@@ -1174,7 +1230,8 @@ TEST(MeloStaffTests, nearUnisonPitchIndicatorsSitOutsideTheTonicName)
                     if (member.nGen != tonic.nGen) {
                         continue;
                     }
-                    const auto labels = melo::staffLabelText(state, rows, row, MeloScaleDotLabelMode::Split, tonic.nGen,
+                    const melo::StaffLabelSides sides(state, MeloScaleDotLabelMode::Split);
+                    const auto labels = melo::staffLabelText(state, rows, row, sides, tonic.nGen,
                                                              tonic.label, st->lineDistance().val() * sp
                                                              / StaffType::MELO_CENTS_PER_LINE_DISTANCE, 0.15 * sp,
                                                              font, score->engravingFont());

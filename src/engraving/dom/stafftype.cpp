@@ -829,13 +829,14 @@ static double meloWidestRightHeaderText(const String& stateJson, const String& p
         const auto layout = melo::pitchLabelLayout(text, labelFont, engravingFont);
         return std::max(layout.advance, layout.bounds.right());
     };
-    double widest = haveKey && (mode == MeloScaleDotLabelMode::Left || key.nGen <= 0) ? width(key.label) : 0.0;
+    const melo::StaffLabelSides sides(stateJson, mode);
+    double widest = haveKey && sides.onLeft(key.nGen) ? width(key.label) : 0.0;
     for (const auto& stack : stacks) {
         const bool tonicRow = haveKey && std::any_of(stack.members.begin(), stack.members.end(), [&](const auto& member) {
             return member.nGen == key.nGen;
         });
         auto measure = [&](const String& pitch) {
-            const auto labels = melo::staffLabelText(stateJson, stacks, stack, mode, key.nGen, pitch,
+            const auto labels = melo::staffLabelText(stateJson, stacks, stack, sides, key.nGen, pitch,
                                                      unitsPerCent, clearance, labelFont, engravingFont);
             if (!labels.right.isEmpty()) {
                 widest = std::max(widest, width(labels.right));
@@ -1014,13 +1015,14 @@ StaffType::MeloHeaderGeometry StaffType::meloHeaderGeometry(double spatium, doub
         rightLabelRoom = m_meloRightLabelRoom;
     }
 
+    const melo::StaffLabelSides sides(m_meloStateJson, mode);
     melo::StaffLabelColumn leftColumn(true);
     melo::StaffLabelColumn rightColumn(false);
     for (const melo::LabeledDotStack& stack : stacks) {
         const bool tonicRow = haveKey && std::any_of(stack.members.begin(), stack.members.end(), [&](const auto& member) {
             return member.nGen == key.nGen;
         });
-        const auto labels = melo::staffLabelText(m_meloStateJson, stacks, stack, mode, key.nGen, tonicRow ? widestPitch : String(),
+        const auto labels = melo::staffLabelText(m_meloStateJson, stacks, stack, sides, key.nGen, tonicRow ? widestPitch : String(),
                                                  dist / MELO_CENTS_PER_LINE_DISTANCE, 0.15 * spatium, labelFont, engravingFont);
         const String& leftText = labels.left;
         const String& rightText = labels.right;
