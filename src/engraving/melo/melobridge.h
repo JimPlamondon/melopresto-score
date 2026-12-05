@@ -171,8 +171,7 @@ struct LabeledDotStack {
 };
 
 /// The staff's scale-dot stacks with per-member labels — ordered stack
-/// topology preserved; the flat/sharp side split is the caller's
-/// nGen-sign check, never transported.
+/// topology preserved. Score assigns label sides relative to the collection.
 bool scaleDotLabels(const muse::String& stateJson, const muse::String& packId, std::vector<LabeledDotStack>& stacks, double lowerCents,
                     double upperCents);
 
